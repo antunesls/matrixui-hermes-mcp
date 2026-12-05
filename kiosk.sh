@@ -38,7 +38,9 @@ mkdir -p "$LOG_DIR"
 
 [ -x "$PYTHON_BIN" ] || PYTHON_BIN="$(command -v python3)"
 
-log() { echo "$(date '+%F %T') [kiosk] $*" | tee -a "$LOG_DIR/kiosk.log" >&2; }
+# Só em arquivo: escrever no console (tty1) pode bloquear se o driver de vídeo
+# estiver segurando o console (ver nota sobre sunxi na sessão X abaixo).
+log() { echo "$(date '+%F %T') [kiosk] $*" >>"$LOG_DIR/kiosk.log"; }
 
 # --------------------------------------------------------------- browser
 find_browser() {
@@ -110,7 +112,12 @@ browser_cmd() {
 
 # ---------------------------------------------------- sessão X (xinit)
 # `xinit kiosk.sh --x11-session` reentra aqui já dentro do X: desliga o
-# protetor de tela/DPMS e troca o processo pelo browser.
+# protetor de tela/DPMS e mantém o browser aberto.
+#
+# O browser é reiniciado AQUI DENTRO, sem nunca deixar o Xorg sair: no kernel
+# do fabricante do Orange Pi 4 Pro (sunxi, 5.15) o Xorg trava em estado D
+# (sunxi_fbdev_plane_update) ao devolver a tela ao console, e só um reboot
+# recupera o tty1. Por isso não há fallback para a TUI depois que o X subiu.
 if [ "${1:-}" = "--x11-session" ]; then
     xset s off -dpms s noblank 2>/dev/null
     BROWSER="$(find_browser)" || exit 1
@@ -123,7 +130,17 @@ if [ "${1:-}" = "--x11-session" ]; then
     if [ -n "$size" ]; then
         BROWSER_ARGS+=(--window-size="${size/x/,}" --force-device-scale-factor=1)
     fi
-    exec "${BROWSER_ARGS[@]}"
+    falhas=0
+    while true; do
+        inicio=$(date +%s)
+        "${BROWSER_ARGS[@]}"
+        rc=$?
+        duracao=$(( $(date +%s) - inicio ))
+        log "browser saiu (código $rc após ${duracao}s); reabrindo"
+        if [ "$duracao" -lt 30 ]; then falhas=$((falhas + 1)); else falhas=0; fi
+        # Falhas seguidas: espera mais, mas não encerra o X.
+        if [ "$falhas" -ge 5 ]; then sleep 30; else sleep 3; fi
+    done
 fi
 
 # ------------------------------------------------------------ web display

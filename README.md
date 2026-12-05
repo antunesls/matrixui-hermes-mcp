@@ -272,11 +272,22 @@ Chromium do apt é snap, o instalador usa o `cog` (WPE WebKit). Force com
 | `HERMES_KIOSK_GPU` | `1`                | `0` passa `--disable-gpu` ao Chromium.           |
 | `HERMES_KIOSK_LOG` | `~/.cache/hermes`  | Logs `kiosk.log`, `web_display.log`, `browser.log`. |
 
+**Ubuntu 22.04 (imagem oficial do Orange Pi):** não há `cage` no apt, então o
+kiosk usa **X11** (`xinit` + Xorg sem window manager, já presentes na imagem) com o
+Chromium snap. O kernel do fabricante vem sem AppArmor, o que impede qualquer snap
+de abrir — o `kiosk.sh` contorna com `SNAP_REEXEC=0`.
+
+> ⚠️ **Orange Pi 4 Pro (kernel sunxi 5.15):** o Xorg trava no driver de vídeo
+> (`sunxi_fbdev_plane_update`, processo em estado `D`) quando fecha e devolve a tela
+> ao console — só um reboot recupera o tty1. Por isso o `kiosk.sh` nunca encerra o
+> X: reinicia o browser dentro dele. **Não mate o Xorg nem troque de TTY com o
+> kiosk rodando**, e para voltar à TUI altere o `.bash_profile` e reinicie a placa.
+
 **Primeiro teste no Orange Pi 4 Pro:** a GPU (PowerVR BXM-4-64) tem suporte
 limitado no Linux. Se a tela piscar, ficar preta ou com artefatos, use
 `export HERMES_KIOSK_GPU=0` no `.bash_profile` (antes do bloco do Hermes) — a
 página foi feita para rodar bem só na CPU. Para inspecionar, `Ctrl+Alt+F2` troca
-de TTY (o cage roda com `-s`) e `tail -f ~/.cache/hermes/*.log` mostra o que houve.
+de TTY (só no backend cage — no X11 do Orange Pi 4 Pro, não: ver aviso acima) e `tail -f ~/.cache/hermes/*.log` mostra o que houve.
 
 ### Configurando o Hermes para carregar o servidor MCP
 
