@@ -196,7 +196,9 @@ fi
 
 # Adicionar novo bloco
 if [[ "$HERMES_DISPLAY" == "web" ]]; then
-    LAUNCH_CMD="exec env HERMES_DIR=$HERMES_DIR PYTHON_BIN=$PYTHON_BIN $HERMES_DIR/kiosk.sh"
+    # 0.0.0.0: o gerenciamento (/admin, com senha) fica acessível na rede local.
+    # Use HERMES_WEB_HOST=127.0.0.1 na instalação para manter tudo só no aparelho.
+    LAUNCH_CMD="exec env HERMES_DIR=$HERMES_DIR PYTHON_BIN=$PYTHON_BIN HERMES_WEB_HOST=${HERMES_WEB_HOST:-0.0.0.0} $HERMES_DIR/kiosk.sh"
 else
     LAUNCH_CMD="exec $PYTHON_BIN $HERMES_DIR/tui_display.py"
 fi

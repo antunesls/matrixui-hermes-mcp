@@ -225,8 +225,26 @@ const VIEWS = {
   },
 };
 
-function showScreen(screen) {
+// Timers das views (relógios, metrônomo...): limpos a cada troca de tela.
+let viewTimers = [];
+function every(fn, ms) {
+  viewTimers.push(setInterval(fn, ms));
+}
+
+const params = new URLSearchParams(location.search);
+const PREVIEW = params.get("preview");
+if (PREVIEW) document.body.classList.add("preview");
+
+function showScreen(screen, live) {
+  const mesmaTela = live && current && lastShown && lastShown.tipo === screen.tipo;
+  lastShown = screen;
+  viewTimers.forEach(clearInterval);
+  viewTimers = [];
+  const full = screen.layout === "full";
+  document.body.classList.toggle("full", full);
+  $("brand-sub").textContent = full ? "· " + (screen.titulo || "") : "· MatrixUI";
   $("panel-title").textContent = screen.titulo || "PAINEL PRINCIPAL";
+  const scroll = content.scrollTop;
   content.replaceChildren();
   content.scrollTop = 0;
   const view = VIEWS[screen.view] || VIEWS.html;
@@ -237,6 +255,10 @@ function showScreen(screen) {
     content.replaceChildren(el("pre", "", "Erro ao desenhar a tela: " + err));
   }
   Rain.toggle(Boolean(opts.rain) && config.rain);
+  if (mesmaTela) {
+    content.scrollTop = scroll; // atualização ao vivo: sem animação
+    return;
+  }
   content.classList.remove("enter");
   void content.offsetWidth; // reinicia a animação
   content.classList.add("enter");
@@ -278,17 +300,24 @@ const Rain = (() => {
 
 // --------------------------------------------------------------- WebSocket
 let current = null;
+let lastShown = null;
 let retry = 1000;
 
 function connect() {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const ws = new WebSocket(`${proto}//${location.host}/ws`);
+  const q = PREVIEW ? "?preview=" + encodeURIComponent(PREVIEW) : "";
+  const ws = new WebSocket(`${proto}//${location.host}/ws${q}`);
 
   ws.onopen = () => { retry = 1000; };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     switch (msg.kind) {
       case "snapshot":
+        // Página nova no servidor (projeto atualizado): recarrega para pegá-la.
+        if (config.build && msg.config && msg.config.build && msg.config.build !== config.build) {
+          location.reload();
+          return;
+        }
         Object.assign(config, msg.config || {});
         $("log").replaceChildren();
         (msg.logs || []).forEach(addLog);
@@ -298,7 +327,10 @@ function connect() {
         break;
       case "screen":
         current = msg.screen;
-        showScreen(current);
+        showScreen(current, msg.live);
+        break;
+      case "reload":
+        if (!PREVIEW) location.reload();
         break;
       case "log":
         addLog(msg.entry);
@@ -325,4 +357,5 @@ window.addEventListener("resize", () => {
   }, 200);
 });
 
-connect();
+// views.js (carregado depois deste arquivo) completa o VIEWS antes da conexão.
+window.addEventListener("DOMContentLoaded", connect);

@@ -233,17 +233,53 @@ python web_display.py                 # ou: HERMES_DISPLAY=web python hermes_dis
 # abra http://127.0.0.1:8080/ no browser
 ```
 
-- **Views nativas:** `markdown`, `tabela`, `grafico`, `jogos_futebol` e boas-vindas
-  (com chuva Matrix em canvas a ~15 fps, desligável com `HERMES_WEB_RAIN=0`).
-- **Demais skills:** renderizadas pelos renderers Rich e exportadas como HTML —
-  já funcionam, e ganham views nativas nas próximas fases.
+- **Telas:** todas as skills têm view nativa, mais 10 telas próprias do modo web
+  (tabela abaixo). Cada tela **guarda os últimos dados**: o carrossel e o
+  gerenciamento podem mostrá-la de novo a qualquer momento.
 - **Sem internet:** nada de CDN; tudo é servido de `static/`.
-- **Segurança:** o HTML vem de markdown-it (`html=False`) e do export do Rich, que
-  escapam o texto; os dados das views nativas são inseridos com `textContent`, e a
-  página envia CSP restritiva. Por padrão escuta só em `127.0.0.1` — use
-  `HERMES_WEB_HOST=0.0.0.0` apenas em rede confiável (não há autenticação).
+- **Segurança:** o HTML vem de markdown-it (`html=False`), que escapa o texto; os
+  dados das views são inseridos com `textContent`, e a página envia CSP restritiva.
+  A tela do monitor é só leitura; o **gerenciamento exige senha**.
 - **Desempenho:** o CSS evita blur/sombras/WebGL, pensado para renderização por CPU
   (a GPU do Orange Pi 4 Pro tem suporte limitado no Linux).
+
+#### Telas do modo web
+
+| Tela | De onde vêm os dados | Ferramenta MCP |
+|------|----------------------|----------------|
+| Painel do Hermes | tarefa atual enviada pelo agente + contadores do display | `exibir_painel_hermes` |
+| Monitor do LLM | coletado aqui: `llama-server` (`/health`, `/slots`, `/v1/models`, `/metrics`) + CPU/RAM/temperatura | — |
+| Rosto do agente | estado ocioso/ouvindo/pensando/falando + fala | `exibir_avatar` |
+| Ambiente | relógio + clima, próximo compromisso e manchete das outras telas | — |
+| Agenda | compromissos do dia com contagem regressiva | `exibir_agenda` |
+| Diakonia | escala de voluntários, equipamentos e avisos | `exibir_diakonia` |
+| DiakoPad | BPM, metrônomo, pads e sequencer (andam sozinhos no BPM) | `exibir_diakopad` |
+| Rede e casa | ping a cada 30 s nos dispositivos cadastrados no gerenciamento | — |
+| NFL ao vivo | placar, evento (touchdown...), campanha no campo, classificação | `exibir_nfl` |
+| Mural e mídia | fotos e Wi-Fi (gerenciamento) + tocando agora | `atualizar_tocando_agora` |
+
+`mostrar_tela` troca o monitor para qualquer tela existente. Para ver tokens/s no
+monitor do LLM, inicie o `llama-server` com `--metrics`. Estas ferramentas só
+funcionam no modo web (a TUI responde "tipo desconhecido").
+
+#### Gerenciamento (`/admin`)
+
+Abra `http://<ip-do-aparelho>:<porta>/admin` de qualquer PC ou celular da rede
+(o kiosk instalado escuta em `0.0.0.0`). Na primeira execução o display gera uma
+senha em `~/.config/hermes/admin-senha.txt`; troque-a na própria página (o arquivo
+é apagado) ou fixe uma com `HERMES_ADMIN_PASSWORD`.
+
+- **Agora no monitor:** prévia ao vivo, modo atual, recarregar a página do monitor
+  ou reiniciar o programa do display (o Xorg não é tocado).
+- **Telas:** *Mostrar* (vale até o carrossel voltar), *Fixar* (trava a tela; só
+  alertas críticos passam por cima) e *Editar* — formulário ou JSON, com prévia.
+  O mural aceita fotos JPG/PNG/WebP (até 10 MB cada).
+- **Carrossel:** quais telas giram quando o agente fica ocioso, a ordem, o tempo de
+  cada uma e depois de quantos segundos sem atividade ele começa.
+- **Sistema:** CPU, temperatura, memória, disco, LLM e o log de atividade.
+
+O estado (dados das telas, carrossel, senha em PBKDF2) fica em
+`~/.config/hermes/web_state.json`; as fotos em `~/.local/share/hermes/fotos`.
 
 #### Kiosk no monitor físico (Orange Pi)
 
@@ -417,6 +453,10 @@ sudo systemctl daemon-reload && sudo systemctl restart hermes-tui.service
 | `HERMES_WEB_HOST`  | `127.0.0.1`   | Host HTTP do modo web.      |
 | `HERMES_WEB_PORT`  | `8080`        | Porta HTTP do modo web.     |
 | `HERMES_WEB_RAIN`  | `1`           | `0` desliga a chuva Matrix animada. |
+| `HERMES_WEB_STATE` | `~/.config/hermes/web_state.json` | Estado do modo web (telas, carrossel, senha). |
+| `HERMES_MEDIA_DIR` | `~/.local/share/hermes/fotos` | Fotos do mural. |
+| `HERMES_LLM_URL`   | `http://127.0.0.1:8080` | `llama-server` lido pelo monitor do LLM. |
+| `HERMES_ADMIN_PASSWORD` | —        | Senha fixa do `/admin` (senão, gerada no 1º uso). |
 
 ### Atalhos da TUI
 

@@ -20,6 +20,21 @@ adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
   volta para a TUI se o browser falhar 5 vezes seguidas.
 - **`install.sh`:** `HERMES_DISPLAY=web` instala `cage` + browser e configura o
   `.bash_profile` para iniciar o `kiosk.sh` no TTY1. Sem a variável, nada muda (TUI).
+- **Modo web, fase 3 — telas e gerenciamento:**
+  - Views nativas para todas as skills (`metricas`, `alerta`, `qrcode`, `tarefas`,
+    `noticias`, `previsao_tempo`); o fallback Rich → HTML saiu.
+  - 10 telas novas: painel do Hermes, monitor do LLM, rosto do agente, ambiente,
+    agenda, Diakonia, DiakoPad, rede e casa, NFL ao vivo e mural (`web_screens.py`).
+  - Coletas locais (`web_collectors.py`): CPU por núcleo, memória, temperatura,
+    disco, `llama-server` e ping nos dispositivos da casa.
+  - Cada tela guarda os últimos dados (persistidos em `web_state.json`); carrossel
+    quando o agente fica ocioso; tela fixa; alertas críticos furam a fixação.
+  - Página de gerenciamento `/admin` com senha: mostrar/fixar/editar telas
+    (formulário ou JSON, com prévia), carrossel, fotos do mural, sistema e log.
+  - Ferramentas MCP: `mostrar_tela`, `exibir_painel_hermes`, `exibir_avatar`,
+    `exibir_agenda`, `exibir_diakonia`, `exibir_diakopad`, `exibir_nfl`,
+    `atualizar_tocando_agora`. Payloads aceitam `"exibir": false` e `"mesclar": true`.
+  - Kiosk instalado escuta em `0.0.0.0` (`HERMES_WEB_HOST`) para o `/admin` na rede.
 
 ### Fixed
 
