@@ -217,6 +217,114 @@ tmux new-session -d -s hermes 'python ~/matrixui/tui_display.py'
 tmux attach -t hermes   # para visualizar
 ```
 
+### Modo web (browser em kiosk) — *experimental*
+
+Alternativa à TUI: `web_display.py` fala **o mesmo protocolo NDJSON na porta 9999**
+(o `mcp_server.py` não muda) e serve uma página em `http://127.0.0.1:8080/` que
+recebe cada atualização por WebSocket. Fontes de verdade, gráficos e layout que
+escalam com o monitor, e a mesma tela pode ser aberta de outro PC da rede.
+
+```
+Hermes ─stdio─▶ mcp_server.py ─TCP :9999─▶ web_display.py ─WebSocket─▶ browser (kiosk) ─HDMI─▶ Monitor
+```
+
+```bash
+python web_display.py                 # ou: HERMES_DISPLAY=web python hermes_display.py
+# abra http://127.0.0.1:8080/ no browser
+```
+
+- **Telas:** todas as skills têm view nativa, mais 10 telas próprias do modo web
+  (tabela abaixo). Cada tela **guarda os últimos dados**: o carrossel e o
+  gerenciamento podem mostrá-la de novo a qualquer momento.
+- **Sem internet:** nada de CDN; tudo é servido de `static/`.
+- **Segurança:** o HTML vem de markdown-it (`html=False`), que escapa o texto; os
+  dados das views são inseridos com `textContent`, e a página envia CSP restritiva.
+  A tela do monitor é só leitura; o **gerenciamento exige senha**.
+- **Desempenho:** o CSS evita blur/sombras/WebGL, pensado para renderização por CPU
+  (a GPU do Orange Pi 4 Pro tem suporte limitado no Linux).
+
+#### Telas do modo web
+
+| Tela | De onde vêm os dados | Ferramenta MCP |
+|------|----------------------|----------------|
+| Painel do Hermes | tarefa atual enviada pelo agente + contadores do display | `exibir_painel_hermes` |
+| Monitor do LLM | coletado aqui: `llama-server` (`/health`, `/slots`, `/v1/models`, `/metrics`) + CPU/RAM/temperatura | — |
+| Rosto do agente | estado ocioso/ouvindo/pensando/falando + fala | `exibir_avatar` |
+| Ambiente | relógio + clima, próximo compromisso e manchete das outras telas | — |
+| Agenda | compromissos do dia com contagem regressiva | `exibir_agenda` |
+| Diakonia | escala de voluntários, equipamentos e avisos | `exibir_diakonia` |
+| DiakoPad | BPM, metrônomo, pads e sequencer (andam sozinhos no BPM) | `exibir_diakopad` |
+| Rede e casa | ping a cada 30 s nos dispositivos cadastrados no gerenciamento | — |
+| NFL ao vivo | placar, evento (touchdown...), campanha no campo, classificação | `exibir_nfl` |
+| Mural e mídia | fotos e Wi-Fi (gerenciamento) + tocando agora | `atualizar_tocando_agora` |
+
+`mostrar_tela` troca o monitor para qualquer tela existente. Para ver tokens/s no
+monitor do LLM, inicie o `llama-server` com `--metrics`. Estas ferramentas só
+funcionam no modo web (a TUI responde "tipo desconhecido").
+
+#### Gerenciamento (`/admin`)
+
+Abra `http://<ip-do-aparelho>:<porta>/admin` de qualquer PC ou celular da rede
+(o kiosk instalado escuta em `0.0.0.0`). Na primeira execução o display gera uma
+senha em `~/.config/hermes/admin-senha.txt`; troque-a na própria página (o arquivo
+é apagado) ou fixe uma com `HERMES_ADMIN_PASSWORD`.
+
+- **Agora no monitor:** prévia ao vivo, modo atual, recarregar a página do monitor
+  ou reiniciar o programa do display (o Xorg não é tocado).
+- **Telas:** *Mostrar* (vale até o carrossel voltar), *Fixar* (trava a tela; só
+  alertas críticos passam por cima) e *Editar* — formulário ou JSON, com prévia.
+  O mural aceita fotos JPG/PNG/WebP (até 10 MB cada).
+- **Carrossel:** quais telas giram quando o agente fica ocioso, a ordem, o tempo de
+  cada uma e depois de quantos segundos sem atividade ele começa.
+- **Sistema:** CPU, temperatura, memória, disco, LLM e o log de atividade.
+
+O estado (dados das telas, carrossel, senha em PBKDF2) fica em
+`~/.config/hermes/web_state.json`; as fotos em `~/.local/share/hermes/fotos`.
+
+#### Kiosk no monitor físico (Orange Pi)
+
+```bash
+cd ~/matrixui && .venv/bin/pip install -r requirements.txt   # inclui aiohttp
+sudo HERMES_DISPLAY=web bash install.sh
+sudo reboot
+```
+
+O instalador usa o mesmo autologin no TTY1 da Opção A, mas o `.bash_profile` passa
+a chamar o `kiosk.sh`, que:
+
+1. sobe o `web_display.py` em segundo plano (reinicia se cair);
+2. abre o browser em tela cheia dentro do [`cage`](https://github.com/cage-kiosk/cage)
+   (compositor Wayland mínimo — sem desktop) e o reinicia se fechar;
+3. **volta para a TUI** se o `cage`/browser não existir ou falhar 5 vezes seguidas,
+   para o monitor nunca ficar preto.
+
+Browser: Chromium quando há pacote `.deb` (Debian/Armbian); no Ubuntu, onde o
+Chromium do apt é snap, o instalador usa o `cog` (WPE WebKit). Force com
+`HERMES_BROWSER=chromium|cog`. Para voltar à TUI: `sudo bash install.sh`.
+
+| Variável do kiosk  | Default            | Descrição                                        |
+|--------------------|--------------------|--------------------------------------------------|
+| `HERMES_BROWSER`   | `auto`             | `chromium`, `cog` ou `auto`.                     |
+| `HERMES_KIOSK_GPU` | `1`                | `0` passa `--disable-gpu` ao Chromium.           |
+| `HERMES_KIOSK_LOG` | `~/.cache/hermes`  | Logs `kiosk.log`, `web_display.log`, `browser.log`. |
+
+**Ubuntu 22.04 (imagem oficial do Orange Pi):** não há `cage` no apt, então o
+kiosk usa **X11** (`xinit` + Xorg sem window manager, já presentes na imagem) com o
+Chromium snap. O kernel do fabricante vem sem AppArmor, o que impede qualquer snap
+de abrir — o `kiosk.sh` contorna com `SNAP_REEXEC=0`.
+
+> ⚠️ **Orange Pi 4 Pro (kernel sunxi 5.15):** o Xorg trava no driver de vídeo
+> (`sunxi_fbdev_plane_update`, processo em estado `D`) quando fecha e devolve a tela
+> ao console — só um reboot recupera o tty1. Por isso o `kiosk.sh` nunca encerra o
+> X: reinicia o browser dentro dele. **Não mate o Xorg nem troque de TTY com o
+> kiosk rodando**, e para voltar à TUI altere o `.bash_profile` e reinicie a placa.
+
+**Primeiro teste no Orange Pi 4 Pro:** a GPU (PowerVR BXM-4-64) tem suporte
+limitado no Linux. Se a tela piscar, ficar preta ou com artefatos, use
+`export HERMES_KIOSK_GPU=0` no `.bash_profile` (antes do bloco do Hermes) — a
+página foi feita para rodar bem só na CPU. Para inspecionar, `Ctrl+Alt+F2` troca
+de TTY (só no backend cage — no X11 do Orange Pi 4 Pro, não: ver aviso acima) e `tail -f ~/.cache/hermes/*.log` mostra o que houve.
+
 ### Configurando o Hermes para carregar o servidor MCP
 
 Use o `config.example.json` como base. Copie o bloco `hermes-monitor` para dentro do
@@ -341,6 +449,17 @@ sudo systemctl daemon-reload && sudo systemctl restart hermes-tui.service
 |--------------------|---------------|----------------------------|
 | `HERMES_TUI_HOST`  | `127.0.0.1`   | Host do socket da TUI.      |
 | `HERMES_TUI_PORT`  | `9999`        | Porta do socket da TUI.     |
+| `HERMES_DISPLAY`   | `tui`         | `tui` ou `web` — interface iniciada por `hermes_display.py`. |
+| `HERMES_WEB_HOST`  | `127.0.0.1`   | Host HTTP do modo web.      |
+| `HERMES_WEB_PORT`  | `8080`        | Porta HTTP do modo web.     |
+| `HERMES_WEB_RAIN`  | `1`           | `0` desliga a chuva Matrix animada. |
+| `HERMES_WEB_STATE` | `~/.config/hermes/web_state.json` | Estado do modo web (telas, carrossel, senha). |
+| `HERMES_MEDIA_DIR` | `~/.local/share/hermes/fotos` | Fotos do mural. |
+| `HERMES_LLM_URL`   | `http://127.0.0.1:8080` | `llama-server` lido pelo monitor do LLM. |
+| `HERMES_KRONOS_HOST` | —           | Servidor de tempo da tela `kronos` (instale `kronos/` nele). Também em `/admin`. |
+| `HERMES_MESH_HOST` | —             | Nó Meshtastic (API TCP 4403) da tela `meshtastic`. Também em `/admin`. |
+| `HERMES_OPNSENSE_CONF` | `~/.config/hermes/opnsense.json` | Credenciais da API do OPNsense (telas `firewall`, `fw_seguranca`, `fw_trafego`, `fw_parede`), modo 0600. Use um usuário só-leitura; editável em `/admin` → Firewall · visão geral. |
+| `HERMES_ADMIN_PASSWORD` | —        | Senha fixa do `/admin` (senão, gerada no 1º uso). |
 
 ### Atalhos da TUI
 

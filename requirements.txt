@@ -5,8 +5,14 @@
 textual>=0.80
 rich>=13.7
 
-# SDK oficial do Model Context Protocol (inclui mcp.server.fastmcp.FastMCP e a CLI `mcp`)
-mcp[cli]>=1.2
+# Interface visual web (web_display.py — browser em modo kiosk)
+aiohttp>=3.9
+# Tela Meshtastic do modo web (API TCP do nó)
+meshtastic>=2.7
+
+# SDK oficial do Model Context Protocol (inclui mcp.server.fastmcp.FastMCP e a CLI `mcp`).
+# Travado em <2: o mcp 2.x renomeou FastMCP → MCPServer e quebra o mcp_server.py.
+mcp[cli]>=1.2,<2
 
 # Skills de renderização (todas pure-python, leves)
 plotext>=5.2     # gráficos de barras no terminal

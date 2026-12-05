@@ -119,6 +119,10 @@ async def atualizar_monitor(
       - `exibir_tarefas` — checklist / lista de tarefas
       - `exibir_noticias` — lista de notícias com título e resumo
       - `exibir_jogos_futebol` — resultados e agenda de jogos de futebol
+    Só no modo web (monitor com browser):
+      - `mostrar_tela` — volta a uma tela existente (relógio, LLM, rede, mural...)
+      - `exibir_agenda`, `exibir_nfl`, `exibir_diakonia`, `exibir_diakopad`,
+        `exibir_avatar`, `exibir_painel_hermes`, `atualizar_tocando_agora`
 
     O conteúdo é renderizado num painel que suporta **Markdown completo**:
     títulos, listas, tabelas, blocos de código, negrito, itálico, citações e links.
@@ -416,6 +420,226 @@ async def exibir_jogos_futebol(
     if data:
         dados["data"] = data
     return await _enviar_skill("jogos_futebol", dados, mensagem_log)
+
+
+# --------------------------------------------------------------------------- #
+# Ferramentas MCP — telas do modo web (HERMES_DISPLAY=web)
+# --------------------------------------------------------------------------- #
+# A TUI responde "tipo desconhecido" a estas telas; só o web display as desenha.
+# Toda tela guarda os dados: o carrossel e o gerenciamento podem mostrá-la depois.
+
+TELAS_WEB = ("hermes", "llm", "avatar", "ambiente", "agenda", "diakonia", "diakopad", "rede",
+             "kronos", "meshtastic", "nfl", "mural", "previsao_tempo", "noticias", "tarefas", "metricas", "alerta",
+             "qrcode", "tabela", "grafico", "jogos_futebol", "boas_vindas")
+
+
+async def _enviar_tela(tipo: str, dados: dict[str, Any], mensagem_log: str | None,
+                       exibir: bool = True, mesclar: bool = False) -> str:
+    payload: dict[str, Any] = {"tipo": tipo, "dados": {k: v for k, v in dados.items() if v is not None}}
+    if not exibir:
+        payload["exibir"] = False
+    if mesclar:
+        payload["mesclar"] = True
+    if mensagem_log:
+        payload["log"] = mensagem_log
+    return await _enviar_payload(payload)
+
+
+@mcp.tool()
+async def mostrar_tela(tela: str, mensagem_log: str | None = None) -> str:
+    """Troca o monitor para uma tela já existente, com os dados que ela já tem (modo web).
+
+    USE para "mostra a rede", "mostra o LLM", "volta pro relógio" etc. Telas que
+    se atualizam sozinhas: "ambiente" (relógio, clima, próximo compromisso e
+    manchete), "llm" (monitor do llama-server), "rede" (dispositivos da casa),
+    "hermes" (painel do agente), "mural" (fotos, Wi-Fi, música), "boas_vindas".
+    As demais ("agenda", "nfl", "diakonia", "diakopad", "noticias"...) mostram os
+    últimos dados enviados.
+
+    Args:
+        tela: Um de: hermes, llm, avatar, ambiente, agenda, diakonia, diakopad, rede,
+              kronos (hora GPS/NTP), meshtastic (malha LoRa), nfl, mural, previsao_tempo, noticias, tarefas, metricas, alerta, qrcode,
+              tabela, grafico, jogos_futebol, boas_vindas.
+        mensagem_log: (Opcional) Nota curta para o log lateral.
+    """
+    if tela not in TELAS_WEB:
+        return f"⚠️ Tela desconhecida: {tela}. Opções: {', '.join(TELAS_WEB)}"
+    payload: dict[str, Any] = {"acao": "mostrar", "tipo": tela}
+    if mensagem_log:
+        payload["log"] = mensagem_log
+    return await _enviar_payload(payload)
+
+
+@mcp.tool()
+async def exibir_painel_hermes(
+    tarefa: str,
+    status: str = "processando",
+    origem: str | None = None,
+    ferramentas: list[dict] | None = None,
+    exibir: bool = False,
+) -> str:
+    """Informa ao monitor o que o agente está fazendo agora (painel do Hermes, modo web).
+
+    Chame no início de uma tarefa longa e ao terminar (status "ocioso"). Por padrão
+    só atualiza o painel, sem trocar a tela que está no monitor.
+
+    Args:
+        tarefa: O que o agente está fazendo. Ex.: "Montando o resumo do dia".
+        status: "processando", "ocioso" ou "erro".
+        origem: (Opcional) De onde veio o pedido. Ex.: "Telegram", "voz".
+        ferramentas: (Opcional) Ferramentas chamadas nesta tarefa, em ordem:
+            [{"nome": "calendar.list_events", "duracao": "0,8 s", "status": "ok|rodando|erro"}].
+        exibir: True para trocar o monitor para o painel agora.
+    """
+    return await _enviar_tela("hermes", {"tarefa": tarefa, "status": status, "origem": origem,
+                                         "ferramentas": ferramentas or []}, None, exibir)
+
+
+@mcp.tool()
+async def exibir_avatar(estado: str, fala: str | None = None, exibir: bool = True) -> str:
+    """Mostra o rosto animado do agente (modo web).
+
+    Args:
+        estado: "ocioso", "ouvindo", "pensando" ou "falando".
+        fala: (Opcional) Texto que o agente está dizendo/respondendo (aparece grande).
+        exibir: False para só atualizar o estado, sem trocar a tela do monitor.
+    """
+    return await _enviar_tela("avatar", {"estado": estado, "fala": fala or ""}, None, exibir)
+
+
+@mcp.tool()
+async def exibir_agenda(
+    eventos: list[dict],
+    titulo: str | None = None,
+    tarefas_feitas: int | None = None,
+    tarefas_total: int | None = None,
+    mensagem_log: str | None = None,
+) -> str:
+    """Mostra a agenda do dia com contagem regressiva para o próximo compromisso (modo web).
+
+    A tela "ambiente" também usa estes dados para mostrar o próximo compromisso.
+
+    Args:
+        eventos: Compromissos de hoje:
+            [{"inicio": "16:00", "fim": "18:00", "titulo": "Ensaio", "local": "Templo",
+              "nota": "levar cifras"}]. "inicio" é obrigatório (HH:MM); o resto é opcional.
+        titulo: (Opcional) Ex.: "Sábado, 5 de dezembro".
+        tarefas_feitas / tarefas_total: (Opcional) progresso das tarefas do dia.
+    """
+    dados: dict[str, Any] = {"eventos": eventos, "titulo": titulo}
+    if tarefas_total is not None:
+        dados["tarefas"] = {"feitas": tarefas_feitas or 0, "total": tarefas_total}
+    return await _enviar_tela("agenda", dados, mensagem_log)
+
+
+@mcp.tool()
+async def exibir_diakonia(
+    escala: list[dict],
+    titulo: str | None = None,
+    equipamentos: list[dict] | None = None,
+    avisos: list[str] | None = None,
+    mensagem_log: str | None = None,
+) -> str:
+    """Mostra o monitor do culto: escala de voluntários, equipamentos e avisos (modo web).
+
+    Args:
+        escala: [{"ministerio": "Som", "voluntario": "Nome", "status": "chegou|a_caminho|falta"}].
+        titulo: (Opcional) Ex.: "Culto de domingo 19h".
+        equipamentos: (Opcional) [{"nome": "Mesa de som", "status": "online|offline|aguardando"}].
+        avisos: (Opcional) Lista de avisos curtos.
+    """
+    return await _enviar_tela("diakonia", {"escala": escala, "titulo": titulo,
+                                           "equipamentos": equipamentos, "avisos": avisos}, mensagem_log)
+
+
+@mcp.tool()
+async def exibir_diakopad(
+    bpm: int,
+    tocando: bool = False,
+    cena: str | None = None,
+    kit: str | None = None,
+    compasso: str = "4/4",
+    tempo_atual: int | None = None,
+    passo: int | None = None,
+    metronomo: bool = True,
+    pads: list[dict] | None = None,
+    sequencer: list[dict] | None = None,
+    mensagem_log: str | None = None,
+) -> str:
+    """Mostra o DiakoPad no palco: BPM gigante, metrônomo, pads e sequencer (modo web).
+
+    Use os dados do servidor MCP do DiakoPad (get_overview / get_sequencer). Enquanto
+    `tocando` for True, o metrônomo e o passo do sequencer andam sozinhos no BPM.
+
+    Args:
+        bpm: Andamento.
+        tocando: Se o sequencer/metrônomo está rodando.
+        cena / kit: (Opcional) nomes da cena e do kit carregados.
+        compasso: Ex.: "4/4", "6/8".
+        tempo_atual / passo: (Opcional) tempo do compasso (1..N) e passo do sequencer (1..16).
+        pads: (Opcional) até 16: [{"nome": "Kick", "ativo": false}].
+        sequencer: (Opcional) até 6 linhas: [{"nome": "Kick", "passos": [1,0,0,0, ... 16 valores]}].
+    """
+    return await _enviar_tela("diakopad", {
+        "bpm": bpm, "tocando": tocando, "cena": cena, "kit": kit, "compasso": compasso,
+        "tempo_atual": tempo_atual, "passo": passo, "metronomo": metronomo,
+        "pads": pads, "sequencer": sequencer}, mensagem_log)
+
+
+@mcp.tool()
+async def exibir_nfl(
+    jogo: dict,
+    titulo: str | None = None,
+    classificacao: dict | None = None,
+    outros: list[dict] | None = None,
+    mensagem_log: str | None = None,
+) -> str:
+    """Mostra um jogo da NFL ao vivo, com placar, campanha e classificação (modo web).
+
+    Args:
+        jogo: {
+            "casa": {"sigla": "KC", "nome": "Chiefs", "placar": 24, "recorde": "10-2", "timeouts": 2},
+            "fora": {"sigla": "BUF", "nome": "Bills", "placar": 17, "recorde": "9-3", "timeouts": 3},
+            "quarto": "Q4", "relogio": "2:14", "situacao": "3rd & 4 na BUF 35",
+            "posse": "casa|fora",
+            "evento": "touchdown|field_goal|safety|intercepcao|fumble" (opcional — banner grande),
+            "destaque": "Jogador corre 12 jardas para o TD" (opcional),
+            "campanha": {"jogadas": 9, "jardas": 75, "tempo": "4:31",
+                         "inicio": 25, "fim": 100}  (opcional; jardas a partir da própria
+                         end zone do time com a posse: 0 = própria end zone, 100 = touchdown)
+        }
+        titulo: (Opcional) Ex.: "NFL · Semana 14 · Sunday Night Football".
+        classificacao: (Opcional) {"titulo": "AFC West",
+                        "times": [{"nome": "Chiefs", "v": 10, "d": 2, "destaque": true}]}.
+        outros: (Opcional) outros jogos: [{"casa": "PHI", "fora": "DAL", "placar_casa": 27,
+                 "placar_fora": 20, "status": "FINAL"}].
+    """
+    return await _enviar_tela("nfl", {"jogo": jogo, "titulo": titulo, "classificacao": classificacao,
+                                      "outros": outros}, mensagem_log)
+
+
+@mcp.tool()
+async def atualizar_tocando_agora(
+    musica: str,
+    artista: str | None = None,
+    linha: str | None = None,
+    proxima: str | None = None,
+    progresso: int | None = None,
+    exibir: bool = False,
+) -> str:
+    """Atualiza o "tocando agora" do mural (música, linha atual da letra e progresso, modo web).
+
+    O resto do mural (fotos, Wi-Fi) é mantido no gerenciamento (/admin).
+
+    Args:
+        musica / artista: o que está tocando.
+        linha / proxima: (Opcional) linha atual da letra e a próxima.
+        progresso: (Opcional) 0 a 100.
+        exibir: True para trocar o monitor para o mural.
+    """
+    toc = {"musica": musica, "artista": artista or "", "linha": linha or "", "proxima": proxima or "",
+           "progresso": progresso or 0}
+    return await _enviar_tela("mural", {"tocando": toc}, None, exibir, mesclar=True)
 
 
 @mcp.tool()

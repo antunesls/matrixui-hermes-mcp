@@ -5,6 +5,50 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/), e este projeto
 adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [Unreleased]
+
+### Added
+
+- **Telas do firewall OPNsense (modo web):** `firewall` (visão geral), `fw_seguranca`,
+  `fw_trafego` e `fw_parede`, lidas pela API REST com um usuário só-leitura
+  (`web_firewall.py`). A chave fica em `~/.config/hermes/opnsense.json` (0600), nunca no
+  estado; certificado autoassinado é fixado na primeira conexão. Configuração em
+  /admin → Firewall · visão geral.
+- **Telas `kronos` e `meshtastic` (modo web):** servidor de tempo GPS/NTP, lido do
+  `status.json` publicado por `kronos/` (timer do systemd), e nó Meshtastic pela API
+  TCP, somente leitura, com opção de ocultar as mensagens do canal.
+- **Modo web (`web_display.py`), fase 1:** interface servida no browser (aiohttp +
+  WebSocket), com o mesmo protocolo NDJSON da TUI na porta 9999 — `mcp_server.py`
+  não muda. Views nativas para `markdown`, `tabela`, `grafico`, `jogos_futebol` e
+  boas-vindas; demais skills via export HTML dos renderers Rich. Frontend em
+  `static/` sem dependências externas, com CSP e texto sempre escapado.
+- **`hermes_display.py`:** inicia a TUI ou o modo web conforme `HERMES_DISPLAY`.
+- **Modo web, fase 2 — kiosk (`kiosk.sh`):** sobe `web_display.py` e o browser
+  (Chromium ou cog) em tela cheia dentro do `cage`, reiniciando ambos se caírem;
+  volta para a TUI se o browser falhar 5 vezes seguidas.
+- **`install.sh`:** `HERMES_DISPLAY=web` instala `cage` + browser e configura o
+  `.bash_profile` para iniciar o `kiosk.sh` no TTY1. Sem a variável, nada muda (TUI).
+- **Modo web, fase 3 — telas e gerenciamento:**
+  - Views nativas para todas as skills (`metricas`, `alerta`, `qrcode`, `tarefas`,
+    `noticias`, `previsao_tempo`); o fallback Rich → HTML saiu.
+  - 10 telas novas: painel do Hermes, monitor do LLM, rosto do agente, ambiente,
+    agenda, Diakonia, DiakoPad, rede e casa, NFL ao vivo e mural (`web_screens.py`).
+  - Coletas locais (`web_collectors.py`): CPU por núcleo, memória, temperatura,
+    disco, `llama-server` e ping nos dispositivos da casa.
+  - Cada tela guarda os últimos dados (persistidos em `web_state.json`); carrossel
+    quando o agente fica ocioso; tela fixa; alertas críticos furam a fixação.
+  - Página de gerenciamento `/admin` com senha: mostrar/fixar/editar telas
+    (formulário ou JSON, com prévia), carrossel, fotos do mural, sistema e log.
+  - Ferramentas MCP: `mostrar_tela`, `exibir_painel_hermes`, `exibir_avatar`,
+    `exibir_agenda`, `exibir_diakonia`, `exibir_diakopad`, `exibir_nfl`,
+    `atualizar_tocando_agora`. Payloads aceitam `"exibir": false` e `"mesclar": true`.
+  - Kiosk instalado escuta em `0.0.0.0` (`HERMES_WEB_HOST`) para o `/admin` na rede.
+
+### Fixed
+
+- **`requirements.txt`:** `mcp[cli]` travado em `<2` — o mcp 2.x removeu
+  `mcp.server.fastmcp` e quebrava instalações novas do `mcp_server.py`.
+
 ## [1.6.0] — 2026-06-13
 
 ### Changed

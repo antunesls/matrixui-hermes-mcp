@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Hermes · Gerenciamento</title>
+  <link rel="stylesheet" href="/static/admin.css">
+</head>
+<body>
+  <!-- Login -->
+  <main id="login" class="login" hidden>
+    <form id="login-form" class="card login-card">
+      <div class="brand">◢ HERMES <span class="dim">· gerenciamento</span></div>
+      <label for="senha">Senha</label>
+      <input id="senha" type="password" autocomplete="current-password" required autofocus>
+      <button type="submit" class="primary">Entrar</button>
+      <p id="login-erro" class="erro" role="alert"></p>
+      <p class="dim small">Na primeira vez, a senha está em <code>~/.config/hermes/admin-senha.txt</code> no JARVIS.</p>
+    </form>
+  </main>
+
+  <!-- App -->
+  <div id="app" hidden>
+    <header class="top">
+      <div class="brand">◢ HERMES <span class="dim">· gerenciamento</span></div>
+      <nav>
+        <a href="#monitor">Monitor</a><a href="#telas">Telas</a><a href="#carrossel">Carrossel</a><a href="#sistema">Sistema</a>
+      </nav>
+      <button id="sair" class="ghost">Sair</button>
+    </header>
+
+    <section id="monitor" class="grid-2">
+      <div class="card">
+        <h2>Agora no monitor</h2>
+        <div class="screen" id="live-wrap"><iframe id="live" title="Prévia do monitor" src="about:blank"></iframe></div>
+      </div>
+      <div class="card">
+        <h2>Situação</h2>
+        <dl class="kv" id="situacao"></dl>
+        <div class="row wrap">
+          <button id="auto" class="primary">Voltar ao automático</button>
+          <button id="recarregar">Recarregar a tela do monitor</button>
+          <button id="reiniciar" class="danger">Reiniciar o display</button>
+        </div>
+        <p class="dim small">"Recarregar" só atualiza a página no monitor. "Reiniciar" reinicia o programa do display (o kiosk o sobe de novo em ~2 s); o Xorg não é tocado.</p>
+      </div>
+    </section>
+
+    <section id="telas" class="card">
+      <h2>Telas</h2>
+      <p class="dim small"><b>Mostrar</b> exibe agora (o carrossel volta depois do tempo ocioso). <b>Fixar</b> trava a tela até você voltar ao automático; só alertas críticos passam por cima.</p>
+      <div id="lista-telas" class="tiles"></div>
+    </section>
+
+    <section id="carrossel" class="card">
+      <h2>Carrossel</h2>
+      <div class="row wrap">
+        <label class="check"><input type="checkbox" id="rot-ativo"> Girar as telas quando o agente estiver ocioso</label>
+        <label>Começa depois de <input type="number" id="rot-ocioso" min="10" max="86400" class="num"> s sem atividade</label>
+      </div>
+      <ol id="rot-itens" class="rot-list"></ol>
+      <div class="row wrap">
+        <select id="rot-add"></select><button id="rot-add-btn">Adicionar</button>
+        <span class="spacer"></span>
+        <button id="rot-salvar" class="primary">Salvar carrossel</button>
+      </div>
+      <p class="dim small">Telas sem dados são puladas automaticamente.</p>
+    </section>
+
+    <section id="sistema" class="grid-2">
+      <div class="card">
+        <h2>Sistema</h2>
+        <dl class="kv" id="sis"></dl>
+      </div>
+      <div class="card">
+        <h2>Atividade</h2>
+        <ol id="logs" class="logs"></ol>
+      </div>
+      <div class="card">
+        <h2>Trocar senha</h2>
+        <form id="senha-form" class="stack">
+          <input type="text" autocomplete="username" value="admin" hidden>
+          <label>Senha atual <input type="password" id="senha-atual" autocomplete="current-password" required></label>
+          <label>Nova senha (mín. 8) <input type="password" id="senha-nova" autocomplete="new-password" minlength="8" required></label>
+          <button type="submit">Trocar senha</button>
+          <p id="senha-msg" class="small" role="status"></p>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <!-- Editor de tela -->
+  <dialog id="editor">
+    <form method="dialog" class="ed-head">
+      <h2 id="ed-titulo">Editar</h2>
+      <button class="ghost" aria-label="Fechar">✕</button>
+    </form>
+    <div class="ed-body">
+      <div class="ed-form">
+        <div class="tabs" role="tablist">
+          <button id="tab-form" role="tab">Formulário</button>
+          <button id="tab-json" role="tab">JSON</button>
+        </div>
+        <div id="ed-campos"></div>
+        <textarea id="ed-json" spellcheck="false" hidden></textarea>
+        <div id="ed-fotos" hidden>
+          <h3>Fotos do mural</h3>
+          <div class="row wrap">
+            <input type="file" id="foto-arq" accept="image/jpeg,image/png,image/webp" multiple>
+            <span id="foto-msg" class="small"></span>
+          </div>
+          <div id="foto-lista" class="fotos"></div>
+        </div>
+        <p id="ed-msg" class="small" role="status"></p>
+      </div>
+      <div class="ed-prev">
+        <div class="screen" id="prev-wrap"><iframe id="prev" title="Prévia da tela" src="about:blank"></iframe></div>
+        <p class="dim small">Prévia com os dados salvos. Salve para atualizar.</p>
+        <div class="row wrap">
+          <button id="ed-salvar" class="primary">Salvar</button>
+          <button id="ed-mostrar">Salvar e mostrar</button>
+          <button id="ed-exemplo" class="ghost">Carregar exemplo</button>
+          <button id="ed-apagar" class="ghost danger">Apagar dados</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/static/admin.js"></script>
+</body>
+</html>
