@@ -5,6 +5,22 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/), e este projeto
 adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
+## [Unreleased]
+
+### Added
+
+- **Modo web (`web_display.py`), fase 1:** interface servida no browser (aiohttp +
+  WebSocket), com o mesmo protocolo NDJSON da TUI na porta 9999 — `mcp_server.py`
+  não muda. Views nativas para `markdown`, `tabela`, `grafico`, `jogos_futebol` e
+  boas-vindas; demais skills via export HTML dos renderers Rich. Frontend em
+  `static/` sem dependências externas, com CSP e texto sempre escapado.
+- **`hermes_display.py`:** inicia a TUI ou o modo web conforme `HERMES_DISPLAY`.
+
+### Fixed
+
+- **`requirements.txt`:** `mcp[cli]` travado em `<2` — o mcp 2.x removeu
+  `mcp.server.fastmcp` e quebrava instalações novas do `mcp_server.py`.
+
 ## [1.6.0] — 2026-06-13
 
 ### Changed

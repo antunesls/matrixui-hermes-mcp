@@ -217,6 +217,36 @@ tmux new-session -d -s hermes 'python ~/matrixui/tui_display.py'
 tmux attach -t hermes   # para visualizar
 ```
 
+### Modo web (browser em kiosk) — *experimental*
+
+Alternativa à TUI: `web_display.py` fala **o mesmo protocolo NDJSON na porta 9999**
+(o `mcp_server.py` não muda) e serve uma página em `http://127.0.0.1:8080/` que
+recebe cada atualização por WebSocket. Fontes de verdade, gráficos e layout que
+escalam com o monitor, e a mesma tela pode ser aberta de outro PC da rede.
+
+```
+Hermes ─stdio─▶ mcp_server.py ─TCP :9999─▶ web_display.py ─WebSocket─▶ browser (kiosk) ─HDMI─▶ Monitor
+```
+
+```bash
+python web_display.py                 # ou: HERMES_DISPLAY=web python hermes_display.py
+# abra http://127.0.0.1:8080/ no browser
+```
+
+- **Views nativas:** `markdown`, `tabela`, `grafico`, `jogos_futebol` e boas-vindas
+  (com chuva Matrix em canvas a ~15 fps, desligável com `HERMES_WEB_RAIN=0`).
+- **Demais skills:** renderizadas pelos renderers Rich e exportadas como HTML —
+  já funcionam, e ganham views nativas nas próximas fases.
+- **Sem internet:** nada de CDN; tudo é servido de `static/`.
+- **Segurança:** o HTML vem de markdown-it (`html=False`) e do export do Rich, que
+  escapam o texto; os dados das views nativas são inseridos com `textContent`, e a
+  página envia CSP restritiva. Por padrão escuta só em `127.0.0.1` — use
+  `HERMES_WEB_HOST=0.0.0.0` apenas em rede confiável (não há autenticação).
+- **Desempenho:** o CSS evita blur/sombras/WebGL, pensado para renderização por CPU
+  (a GPU do Orange Pi 4 Pro tem suporte limitado no Linux).
+
+Kiosk no Orange Pi (cage + Chromium) e integração com o `install.sh` virão na fase 2.
+
 ### Configurando o Hermes para carregar o servidor MCP
 
 Use o `config.example.json` como base. Copie o bloco `hermes-monitor` para dentro do
@@ -341,6 +371,10 @@ sudo systemctl daemon-reload && sudo systemctl restart hermes-tui.service
 |--------------------|---------------|----------------------------|
 | `HERMES_TUI_HOST`  | `127.0.0.1`   | Host do socket da TUI.      |
 | `HERMES_TUI_PORT`  | `9999`        | Porta do socket da TUI.     |
+| `HERMES_DISPLAY`   | `tui`         | `tui` ou `web` — interface iniciada por `hermes_display.py`. |
+| `HERMES_WEB_HOST`  | `127.0.0.1`   | Host HTTP do modo web.      |
+| `HERMES_WEB_PORT`  | `8080`        | Porta HTTP do modo web.     |
+| `HERMES_WEB_RAIN`  | `1`           | `0` desliga a chuva Matrix animada. |
 
 ### Atalhos da TUI
 
