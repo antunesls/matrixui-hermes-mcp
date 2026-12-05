@@ -73,6 +73,12 @@ browser_cmd() {
     fi
     if is_snap "$bin"; then
         profile="$HOME/snap/chromium/common/hermes-kiosk"
+        # Kernels de fabricante (ex.: Orange Pi 5.15) vêm sem AppArmor; aí o
+        # snap-confine reexecutado de dentro do snap do snapd falha por falta de
+        # capabilities. O snap-confine da distro funciona — força o uso dele.
+        if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" != Y ]; then
+            export SNAP_REEXEC=0
+        fi
     else
         profile="$HOME/.cache/hermes/chromium"
     fi
