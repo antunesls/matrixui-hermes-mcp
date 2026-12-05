@@ -15,6 +15,11 @@ adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
   boas-vindas; demais skills via export HTML dos renderers Rich. Frontend em
   `static/` sem dependências externas, com CSP e texto sempre escapado.
 - **`hermes_display.py`:** inicia a TUI ou o modo web conforme `HERMES_DISPLAY`.
+- **Modo web, fase 2 — kiosk (`kiosk.sh`):** sobe `web_display.py` e o browser
+  (Chromium ou cog) em tela cheia dentro do `cage`, reiniciando ambos se caírem;
+  volta para a TUI se o browser falhar 5 vezes seguidas.
+- **`install.sh`:** `HERMES_DISPLAY=web` instala `cage` + browser e configura o
+  `.bash_profile` para iniciar o `kiosk.sh` no TTY1. Sem a variável, nada muda (TUI).
 
 ### Fixed
 

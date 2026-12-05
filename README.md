@@ -245,7 +245,38 @@ python web_display.py                 # ou: HERMES_DISPLAY=web python hermes_dis
 - **Desempenho:** o CSS evita blur/sombras/WebGL, pensado para renderização por CPU
   (a GPU do Orange Pi 4 Pro tem suporte limitado no Linux).
 
-Kiosk no Orange Pi (cage + Chromium) e integração com o `install.sh` virão na fase 2.
+#### Kiosk no monitor físico (Orange Pi)
+
+```bash
+cd ~/matrixui && .venv/bin/pip install -r requirements.txt   # inclui aiohttp
+sudo HERMES_DISPLAY=web bash install.sh
+sudo reboot
+```
+
+O instalador usa o mesmo autologin no TTY1 da Opção A, mas o `.bash_profile` passa
+a chamar o `kiosk.sh`, que:
+
+1. sobe o `web_display.py` em segundo plano (reinicia se cair);
+2. abre o browser em tela cheia dentro do [`cage`](https://github.com/cage-kiosk/cage)
+   (compositor Wayland mínimo — sem desktop) e o reinicia se fechar;
+3. **volta para a TUI** se o `cage`/browser não existir ou falhar 5 vezes seguidas,
+   para o monitor nunca ficar preto.
+
+Browser: Chromium quando há pacote `.deb` (Debian/Armbian); no Ubuntu, onde o
+Chromium do apt é snap, o instalador usa o `cog` (WPE WebKit). Force com
+`HERMES_BROWSER=chromium|cog`. Para voltar à TUI: `sudo bash install.sh`.
+
+| Variável do kiosk  | Default            | Descrição                                        |
+|--------------------|--------------------|--------------------------------------------------|
+| `HERMES_BROWSER`   | `auto`             | `chromium`, `cog` ou `auto`.                     |
+| `HERMES_KIOSK_GPU` | `1`                | `0` passa `--disable-gpu` ao Chromium.           |
+| `HERMES_KIOSK_LOG` | `~/.cache/hermes`  | Logs `kiosk.log`, `web_display.log`, `browser.log`. |
+
+**Primeiro teste no Orange Pi 4 Pro:** a GPU (PowerVR BXM-4-64) tem suporte
+limitado no Linux. Se a tela piscar, ficar preta ou com artefatos, use
+`export HERMES_KIOSK_GPU=0` no `.bash_profile` (antes do bloco do Hermes) — a
+página foi feita para rodar bem só na CPU. Para inspecionar, `Ctrl+Alt+F2` troca
+de TTY (o cage roda com `-s`) e `tail -f ~/.cache/hermes/*.log` mostra o que houve.
 
 ### Configurando o Hermes para carregar o servidor MCP
 
