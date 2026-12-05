@@ -115,6 +115,14 @@ if [ "${1:-}" = "--x11-session" ]; then
     xset s off -dpms s noblank 2>/dev/null
     BROWSER="$(find_browser)" || exit 1
     browser_cmd "$BROWSER" x11
+    # Sem window manager o --start-fullscreen não redimensiona a janela: passa o
+    # tamanho da tela explicitamente. Escala fixa em 1 — monitores costumam
+    # reportar tamanho físico errado via EDID (ex.: "16mm x 9mm") e o Chromium
+    # erraria o DPI; a página já escala as fontes pela largura.
+    size="$(xrandr 2>/dev/null | awk '/\*/{print $1; exit}')"
+    if [ -n "$size" ]; then
+        BROWSER_ARGS+=(--window-size="${size/x/,}" --force-device-scale-factor=1)
+    fi
     exec "${BROWSER_ARGS[@]}"
 fi
 
