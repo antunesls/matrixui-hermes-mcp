@@ -57,10 +57,13 @@ saem do coletor.
 
 - As duas telas com os aparelhos reais, no PC e no Orange Pi (JARVIS).
 - O Orange Pi alcança `10.100.99.90:80` e `10.100.99.101:4403`, sem regra no firewall.
-- O nó aceitou um segundo cliente TCP (a biblioteca) sem interromper o MatrixUI.
-  O app do celular não foi testado.
+- Telemetria do nó para o cliente TCP: `deviceMetrics` a cada 1 a 2 min e `localStats`
+  (pacotes enviados e recebidos) a cada 15 min. Depois de reiniciar o display, as
+  estatísticas do rádio podem levar até 15 min para aparecer.
 
 ## Pendente
 
+- Segundo cliente TCP no nó: um teste de 20 s não interrompeu o MatrixUI, mas numa
+  conexão de 4,5 min o display precisou reconectar. Causa não confirmada.
 - Mensagens do canal: nenhuma chegou durante os testes com o aparelho real.
 - Uma rotação já salva não ganha as telas sozinha; incluí-las em `/admin`.

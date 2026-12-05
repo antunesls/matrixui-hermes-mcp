@@ -359,7 +359,7 @@ class Kronos:
 # --------------------------------------------------------------------------- #
 # Meshtastic
 # --------------------------------------------------------------------------- #
-MESH_SILENCIO_S = 180   # o nó manda telemetria local a cada ~60 s
+MESH_SILENCIO_S = 300   # o nó manda telemetria local a cada ~60 s
 MESH_ONLINE_S = 7200
 
 
@@ -380,6 +380,7 @@ class Mesh:
         self.base: dict[str, Any] = {}
         self.radio: dict[str, Any] = {}
         self.stats: dict[str, Any] = {}
+        self.ligado: float | None = None  # uptime do nó, da telemetria recebida
         self.nos: dict[str, dict[str, Any]] = {}
         self.sinal: dict[str, tuple[float | None, float | None]] = {}
         self.mensagens: deque[dict[str, Any]] = deque(maxlen=20)
@@ -491,7 +492,13 @@ class Mesh:
             dec = _d(packet.get("decoded"))
             porta = dec.get("portnum")
             if porta == "TELEMETRY_APP":
-                st = _d(_d(dec.get("telemetry")).get("localStats"))
+                tel = _d(dec.get("telemetry"))
+                st = _d(tel.get("localStats"))
+                # deviceMetrics do próprio nó chega a cada 1–2 min; localStats, a cada 15.
+                met = _d(tel.get("deviceMetrics")) if de and de == self.meu_id else {}
+                ligado = _n(met.get("uptimeSeconds")) or _n(st.get("uptimeSeconds"))
+                if ligado is not None:
+                    self.ligado = ligado
                 if st:
                     self.stats = {"rx": _n(st.get("numPacketsRx")) or 0, "tx": _n(st.get("numPacketsTx")) or 0,
                                   "rx_ruim": _n(st.get("numPacketsRxBad")) or 0,
@@ -534,7 +541,7 @@ class Mesh:
             if st and (st.get("uptime_s") or 0) > 3600 and st["rx"] < st["tx"] * 0.01:
                 alerta = "Poucos pacotes recebidos desde a última partida"
             # O "ligado há" guardado na base de nós pode ser antigo; vale o da telemetria.
-            base = {**self.base, "uptime_s": st.get("uptime_s")}
+            base = {**self.base, "uptime_s": self.ligado}
             return {"estado": "ok", "base": base, "radio": dict(self.radio), "stats": dict(st),
                     "nos": nos[:12], "online": 1 + sum(n["online"] for n in nos), "mensagens": msgs,
                     "mensagens_ocultas": not mostrar_mensagens, "grafico": grafico, "alerta": alerta}
