@@ -456,6 +456,8 @@ sudo systemctl daemon-reload && sudo systemctl restart hermes-tui.service
 | `HERMES_WEB_STATE` | `~/.config/hermes/web_state.json` | Estado do modo web (telas, carrossel, senha). |
 | `HERMES_MEDIA_DIR` | `~/.local/share/hermes/fotos` | Fotos do mural. |
 | `HERMES_LLM_URL`   | `http://127.0.0.1:8080` | `llama-server` lido pelo monitor do LLM. |
+| `HERMES_KRONOS_HOST` | —           | Servidor de tempo da tela `kronos` (instale `kronos/` nele). Também em `/admin`. |
+| `HERMES_MESH_HOST` | —             | Nó Meshtastic (API TCP 4403) da tela `meshtastic`. Também em `/admin`. |
 | `HERMES_ADMIN_PASSWORD` | —        | Senha fixa do `/admin` (senão, gerada no 1º uso). |
 
 ### Atalhos da TUI

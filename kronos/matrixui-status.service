@@ -1,0 +1,18 @@
+[Unit]
+Description=MatrixUI: publica o estado do servidor de tempo
+After=ntpsec.service gpsd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/matrixui/kronos_status.py
+User=www-data
+Group=www-data
+RuntimeDirectory=matrixui
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=20
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+LogLevelMax=warning

@@ -556,3 +556,126 @@ Object.assign(VIEWS, {
     every(pintaMini, 5000);
   },
 });
+
+// ------------------------------------------------------- Kronos e Meshtastic
+function semContato(titulo, tipo, d) {
+  const msg = d.estado === "sem_config" ? `Informe o endereço em /admin → ${titulo} → Editar.`
+    : d.ha_s === null || d.ha_s === undefined ? "Nenhum dado recebido ainda." : "Último dado há " + duracao(d.ha_s / 60) + ".";
+  content.append(h("div.alerta." + (d.estado === "sem_config" ? "info" : "aviso"),
+    h("div.alerta-nivel", titulo.toUpperCase()),
+    h("div.big-text", d.estado === "sem_config" ? "Tela não configurada" : "SEM CONTATO"),
+    h("div.alerta-sub", msg), d.erro ? h("div.dim", d.erro) : null));
+}
+const fix = (v, casas) => (v === null || v === undefined ? "—"
+  : v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas }));
+function ligadoHa(s) {
+  if (s === null || s === undefined) return "—";
+  const d = Math.floor(s / 86400), hh = Math.floor((s % 86400) / 3600);
+  return d ? `${d}d ${hh}h` : hh ? `${hh}h ${Math.floor((s % 3600) / 60)}min` : Math.floor(s / 60) + " min";
+}
+function stat(rotulo, valor, unidade, cor) {
+  return h("div.stat", h("div.k", rotulo), h("div.stat-v" + (cor ? "." + cor : ""), valor, unidade ? h("span.unit", " " + unidade) : null));
+}
+const GNSS = { G: ["GPS", "var(--green)"], E: ["Galileo", "var(--cyan)"], C: ["BeiDou", "var(--yellow)"],
+               R: ["GLONASS", "#ff8fa3"] };
+
+Object.assign(VIEWS, {
+  kronos(s) {
+    const d = s.dados;
+    if (d.estado !== "ok") return semContato("Kronos", "kronos", d);
+    const { ntp, fontes, gnss, sistema } = d.dados;
+
+    const hora = h("div.k-hora"), data = h("div.dim.c");
+    const base = d.agora * 1000, t0 = performance.now();
+    const tique = () => {
+      const t = new Date(base + performance.now() - t0);
+      hora.textContent = t.toLocaleTimeString("pt-BR", { hour12: false });
+      data.textContent = t.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" })
+        + " · UTC " + t.toISOString().slice(11, 19);
+    };
+    tique();
+    every(tique, 250);
+    const sinc = ntp.stratum !== null && ntp.stratum < 16 && ntp.leap !== 3;
+    const fixo = gnss.modo === 3 ? ["GPS FIX 3D", "cyan"] : gnss.modo === 2 ? ["GPS FIX 2D", "yellow"] : ["GPS SEM FIX", "red"];
+    const relogio = box("HORA DE REFERÊNCIA", sinc ? "green" : "red", hora, data,
+      h("div.pills", h("span.pill." + (sinc ? "green" : "red"), sinc ? "STRATUM " + ntp.stratum : "SEM SINCRONIA"),
+        h("span.pill." + (sinc ? "green" : "dim"), "FONTE " + (ntp.refid || "—")), h("span.pill." + fixo[1], fixo[0])));
+    const us = (ms) => (ms === null ? "—" : fix(ms * 1000, 1));
+    const medidas = h("div.stat-row.compacto", stat("OFFSET", us(ntp.offset_ms), "µs"), stat("JITTER", us(ntp.sys_jitter_ms), "µs"),
+      stat("FREQ.", fix(ntp.frequency_ppm, 1), "ppm"), stat("DISPERSÃO", fix(ntp.rootdisp_ms, 2), "ms"));
+    const tab = box("FONTES NTP", "", h("div.src.k", h("span"), h("span", "ORIGEM"), h("span", "REF"), h("span.n", "OFFSET")));
+    for (const f of fontes.slice(0, 6)) {
+      const uso = f.tally === "o" || f.tally === "*";
+      const off = f.offset_ms === null ? "—" : Math.abs(f.offset_ms) < 1 ? us(f.offset_ms) + " µs" : fix(f.offset_ms, 2) + " ms";
+      tab.append(h("div.src" + (uso ? ".uso" : f.tally === "+" ? "" : ".fora"), h("b", f.tally.trim() || "·"),
+        h("span", f.origem + (uso ? " (em uso)" : "")), h("span", f.ref), h("span.n", off)));
+    }
+    if (!fontes.length) tab.append(semDados("Sem fontes NTP."));
+
+    const sats = gnss.satelites.filter((x) => x.usado).sort((a, b) => b.ss - a.ss);
+    const barras = h("div.sats");
+    for (const x of sats.slice(0, 14)) {
+      const i = h("i");
+      i.style.height = Math.max(4, Math.min(100, (x.ss / 50) * 100)) + "%";
+      i.style.background = (GNSS[x.gnss] || ["", "var(--dim)"])[1];
+      barras.append(h("div.sat", h("span", Math.round(x.ss)), h("div.sat-b", i), h("span", x.gnss + pad2(x.id))));
+    }
+    if (!sats.length) barras.append(semDados("Nenhum satélite em uso."));
+    const legenda = h("div.legenda");
+    for (const [letra, [nome, cor]] of Object.entries(GNSS)) {
+      const n = h("span", `${letra} · ${nome} ${sats.filter((x) => x.gnss === letra).length}`);
+      n.style.color = cor;
+      legenda.append(n);
+    }
+    legenda.append(h("span.dim", "dB-Hz"));
+    const ceu = box("SATÉLITES", "", h("div.stat-row.compacto",
+      stat("EM USO / VISÍVEIS", `${gnss.usados ?? "—"} / ${gnss.visiveis ?? "—"}`, "", "green"),
+      stat("HDOP", fix(gnss.hdop, 2)), stat("PDOP", fix(gnss.pdop, 2))), barras, legenda);
+    const hist = box("OFFSET ABSOLUTO (µs)" + (d.hist_min ? " · " + (d.hist_min < 90 ? d.hist_min + " min" : Math.round(d.hist_min / 60) + " h") : ""), "",
+      d.hist.length > 1 ? sparkline(d.hist, "var(--green)") : semDados("Juntando histórico (um ponto por minuto)."),
+      d.hist.length > 1 ? h("div.dim", "máximo no período: " + fix(Math.max(...d.hist), 1) + " µs") : null);
+    const maq = h("div.stat-row.compacto", stat("TEMPERATURA", fix(sistema.temp_c, 0), "°C"), stat("CARGA", fix(sistema.carga, 2)),
+      stat("DISCO", fix(sistema.disco_pct, 0), "%"), stat("UPTIME", ligadoHa(sistema.uptime_s)));
+    content.append(h("div.g.g-kronos", h("div.col", relogio, medidas, tab), h("div.col", ceu, hist, maq)));
+  },
+
+  meshtastic(s) {
+    const d = s.dados;
+    if (d.estado !== "ok") return semContato("Meshtastic", "meshtastic", d);
+    const b = d.base, st = d.stats;
+
+    const nos = box("NÓS NA MALHA · " + d.online + " ONLINE", "");
+    const energia = b.bateria > 100 ? "USB" : b.bateria === null ? "—" : Math.round(b.bateria) + "%";
+    nos.append(h("div.no.base", h("div.no-top", h("b", b.nome || "—"), h("span.green", "BASE")),
+      h("div.dim", [b.curto, b.id, b.hw].filter(Boolean).join(" · ")),
+      h("div", `${energia} · ${fix(b.tensao, 2)} V · ligado há ${ligadoHa(b.uptime_s)}`)));
+    for (const n of d.nos.slice(0, 3)) {
+      nos.append(h("div.no" + (n.online ? "" : ".fora"),
+        h("div.no-top", h("b", n.nome), h("span.cyan", n.saltos ? n.saltos + " salto(s)" : "DIRETO")),
+        h("div.dim", [n.id, n.hw].filter(Boolean).join(" · ")),
+        h("div", `SNR ${fix(n.snr, 2)} dB` + (n.rssi === null ? "" : ` · RSSI ${fix(n.rssi, 0)} dBm`)),
+        h("div.dim", n.ha_s === null ? "nunca ouvido" : n.ha_s < 60 ? "ouvido agora" : "ouvido há " + duracao(n.ha_s / 60))));
+    }
+    if (!d.nos.length) nos.append(semDados("Nenhum outro nó ouvido."));
+    if (d.nos.length > 3) nos.append(h("div.dim", `e mais ${d.nos.length - 3} nó(s)`));
+
+    const msgs = box("MENSAGENS DO CANAL", "green");
+    if (d.mensagens_ocultas) msgs.append(semDados("Mensagens ocultas no gerenciamento."));
+    else if (!d.mensagens.length) msgs.append(semDados("Nenhuma mensagem desde que o display ligou."));
+    for (const m of d.mensagens) {
+      msgs.append(h("div.msg-l", h("span.dim", new Date(m.ts * 1000).toTimeString().slice(0, 5)), h("b.cyan", m.de), h("span", m.texto)));
+    }
+    const g = d.grafico;
+    const sinal = box("SNR (dB)" + (g ? " · " + g.nome : ""), "",
+      g && g.snr.length > 1 ? sparkline(g.snr.map((v) => v + 20), "var(--green)", 35)
+        : semDados("Aguardando pacotes de outro nó."),
+      g ? h("div.dim", `último ${fix(g.snr[g.snr.length - 1], 2)} · menor ${fix(Math.min(...g.snr), 2)} · ${g.snr.length} pacote(s)`) : null);
+
+    const radio = box("RÁDIO DA BASE", "", h("div.dim", [d.radio.regiao, d.radio.preset].filter(Boolean).join(" · ")),
+      h("div.col.justo", stat("USO DO CANAL", fix(b.uso_canal, 1), "%"), stat("TEMPO DE AR (TX)", fix(b.tx_ar, 2), "%"),
+        stat("ENVIADOS", st.tx ?? "—", "", "cyan"), stat("RECEBIDOS", st.rx ?? "—", "", "yellow"),
+        stat("CORROMPIDOS", st.rx_ruim ?? "—"), stat("MEM. LIVRE", st.heap_livre ? Math.round(st.heap_livre / 1024) : "—", "KB")));
+    content.append(h("div.g.g-mesh", nos, h("div.col", msgs, sinal),
+      h("div.col", radio, d.alerta ? box("ATENÇÃO", "yellow", h("div", d.alerta)) : null)));
+  },
+});

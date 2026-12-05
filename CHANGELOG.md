@@ -9,6 +9,9 @@ adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ### Added
 
+- **Telas `kronos` e `meshtastic` (modo web):** servidor de tempo GPS/NTP, lido do
+  `status.json` publicado por `kronos/` (timer do systemd), e nó Meshtastic pela API
+  TCP, somente leitura, com opção de ocultar as mensagens do canal.
 - **Modo web (`web_display.py`), fase 1:** interface servida no browser (aiohttp +
   WebSocket), com o mesmo protocolo NDJSON da TUI na porta 9999 — `mcp_server.py`
   não muda. Views nativas para `markdown`, `tabela`, `grafico`, `jogos_futebol` e

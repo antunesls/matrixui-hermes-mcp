@@ -34,6 +34,8 @@ Variáveis de ambiente:
     HERMES_WEB_STATE                    arquivo de estado       (~/.config/hermes/web_state.json)
     HERMES_MEDIA_DIR                    fotos do mural          (~/.local/share/hermes/fotos)
     HERMES_LLM_URL                      llama-server            (http://127.0.0.1:8080)
+    HERMES_KRONOS_HOST                  servidor de tempo       (vazio = tela sem configuração)
+    HERMES_MESH_HOST                    nó Meshtastic (TCP)     (vazio = tela sem configuração)
     HERMES_ADMIN_PASSWORD               senha fixa do gerenciamento (senão, gerada no 1º uso)
 """
 
@@ -57,7 +59,7 @@ from aiohttp import WSMsgType, web
 from markdown_it import MarkdownIt
 
 from logo import MATRIXUI_LOGO_ASCII, VERSION
-from web_collectors import LLM, Rede, Sistema
+from web_collectors import LLM, Kronos, Mesh, Rede, Sistema
 from web_screens import SCREENS, TITULOS
 
 # --------------------------------------------------------------------------- #
@@ -71,6 +73,8 @@ RAIN: bool = os.getenv("HERMES_WEB_RAIN", "1").strip().lower() not in {"0", "fal
 STATE_FILE = Path(os.getenv("HERMES_WEB_STATE", Path.home() / ".config" / "hermes" / "web_state.json"))
 MEDIA_DIR = Path(os.getenv("HERMES_MEDIA_DIR", Path.home() / ".local" / "share" / "hermes" / "fotos"))
 LLM_URL: str = os.getenv("HERMES_LLM_URL", "http://127.0.0.1:8080")
+HOSTS_ENV: dict[str, str] = {"kronos": os.getenv("HERMES_KRONOS_HOST", "").strip(),
+                             "meshtastic": os.getenv("HERMES_MESH_HOST", "").strip()}
 ADMIN_PASSWORD_ENV: str = os.getenv("HERMES_ADMIN_PASSWORD", "")
 
 MAX_LINE_BYTES: int = 4 * 1024 * 1024  # 4 MiB, igual à TUI
@@ -86,9 +90,9 @@ BUILD: str = hashlib.sha1(b"".join(
 
 # Telas que ocupam o monitor inteiro (sem a barra lateral de log).
 FULL = {"hermes", "llm", "avatar", "ambiente", "agenda", "diakonia", "diakopad", "rede", "nfl",
-        "mural", "alerta"}
+        "mural", "alerta", "kronos", "meshtastic"}
 # Telas com dados coletados aqui, redesenhadas a cada coleta.
-LIVE = {"llm", "rede", "hermes"}
+LIVE = {"llm", "rede", "hermes", "kronos", "meshtastic"}
 # Telas montadas a partir dos dados de outras.
 COMPOSTAS = {"ambiente", "mural", "hermes"}
 # Dados do agente que não fazem sentido depois de reiniciar.
@@ -99,7 +103,8 @@ ROTACAO_PADRAO: dict[str, Any] = {
     "ocioso_seg": 180,
     "itens": [{"tipo": "ambiente", "segundos": 30}, {"tipo": "agenda", "segundos": 20},
               {"tipo": "llm", "segundos": 15}, {"tipo": "rede", "segundos": 15},
-              {"tipo": "mural", "segundos": 30}],
+              {"tipo": "mural", "segundos": 30}, {"tipo": "kronos", "segundos": 15},
+              {"tipo": "meshtastic", "segundos": 20}],
 }
 
 _HTTP_METHODS = frozenset({"GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS", "PATCH", "CONNECT"})
@@ -229,6 +234,8 @@ class Display:
         self.sistema = Sistema()
         self.llm = LLM(LLM_URL)
         self.rede = Rede()
+        self.kronos = Kronos()
+        self.mesh = Mesh()
         self._salvar_task: asyncio.Task | None = None
 
     # -------------------------- persistência ------------------------ #
@@ -303,9 +310,15 @@ class Display:
     def disponivel(self, tipo: str) -> bool:
         if tipo not in SCREENS:
             return False
+        if tipo in HOSTS_ENV:
+            return bool(self.host_de(tipo))  # sem endereço, fica fora do carrossel
         if SCREENS[tipo]["fonte"] in {"local", "composta"} or tipo in {"hermes", "avatar"}:
             return True
         return tipo in self.data
+
+    def host_de(self, tipo: str) -> str:
+        """Endereço do aparelho: o do gerenciamento vale mais que o do ambiente."""
+        return (self.data.get(tipo) or {}).get("host") or HOSTS_ENV.get(tipo, "")
 
     def fotos(self) -> list[str]:
         try:
@@ -326,6 +339,10 @@ class Display:
         if tipo == "rede":
             disp = (d.get("rede") or {}).get("dispositivos", [])
             return {"dispositivos": self.rede.montar(disp), "sistema": self.sistema.data}
+        if tipo == "kronos":
+            return self.kronos.montar()
+        if tipo == "meshtastic":
+            return self.mesh.montar((d.get("meshtastic") or {}).get("mostrar_mensagens", True))
         if tipo == "hermes":
             h = d.get("hermes") or {"tarefa": "", "origem": "", "status": "ocioso", "ferramentas": []}
             return {**h, "contadores": self.contadores, "chamadas": list(self.chamadas),
@@ -554,6 +571,18 @@ class Display:
                 await self.rede.coletar(disp)
                 await self.atualizar_telas({"rede"}, live=True)
             await asyncio.sleep(30)
+
+    async def loop_kronos(self) -> None:
+        timeout = aiohttp.ClientTimeout(total=4)
+        async with aiohttp.ClientSession(timeout=timeout) as s:
+            while True:
+                await self.kronos.coletar(s, self.host_de("kronos"))
+                await asyncio.sleep(10)
+
+    async def loop_mesh(self) -> None:
+        while True:
+            self.mesh.configurar(self.host_de("meshtastic"))  # acompanha mudanças no gerenciamento
+            await asyncio.sleep(2)
 
     async def loop_rotacao(self) -> None:
         while True:
@@ -895,7 +924,8 @@ async def run() -> None:
     print(f"[hermes-web] página em http://{WEB_HOST}:{WEB_PORT}/  ·  gerenciamento em /admin", flush=True)
 
     tarefas = [asyncio.ensure_future(c) for c in
-               (display.loop_coleta(), display.loop_rede(), display.loop_rotacao())]
+               (display.loop_coleta(), display.loop_rede(), display.loop_rotacao(),
+                display.loop_kronos(), display.loop_mesh())]
 
     try:
         server = await asyncio.start_server(make_tcp_handler(display), HOST, PORT)
@@ -919,6 +949,7 @@ async def run() -> None:
     finally:
         for t in tarefas:
             t.cancel()
+        display.mesh.parar()
         await runner.cleanup()
 
 

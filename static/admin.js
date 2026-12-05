@@ -237,6 +237,9 @@ const FORMS = {
              { k: "avisos", l: "Avisos (um por linha)", t: "lines" }],
   rede: [{ k: "dispositivos", l: "Dispositivos para monitorar (ping a cada 30 s)", t: "list",
            cols: [{ k: "nome", l: "Nome" }, { k: "host", l: "IP ou nome" }, { k: "descricao", l: "Descrição" }] }],
+  kronos: [{ k: "host", l: "IP ou nome do Kronos (vazio = HERMES_KRONOS_HOST)" }],
+  meshtastic: [{ k: "host", l: "IP ou nome do nó (vazio = HERMES_MESH_HOST)" },
+               { k: "mostrar_mensagens", l: "Mostrar as mensagens do canal no monitor", t: "check", def: true }],
   mural: [{ k: "wifi", l: "Wi-Fi de visitas", t: "group", campos: [{ k: "ssid", l: "Nome da rede (SSID)" },
             { k: "senha", l: "Senha", t: "password" }, { k: "seguranca", l: "Segurança", ...SEL("WPA", "WEP", "NENHUMA") }] },
           { k: "tocando", l: "Tocando agora", t: "group", campos: [{ k: "musica", l: "Música" }, { k: "artista", l: "Artista" },
@@ -258,7 +261,7 @@ function input(c, valor) {
   } else {
     n = h("input");
     n.type = { check: "checkbox", number: "number", color: "color", time: "time", password: "password" }[c.t] || "text";
-    if (c.t === "check") n.checked = Boolean(valor);
+    if (c.t === "check") n.checked = Boolean(valor ?? c.def);
     else n.value = valor ?? (c.t === "color" ? "#00ff9c" : "");
     if (c.t === "password") n.autocomplete = "off";
   }

@@ -429,7 +429,7 @@ async def exibir_jogos_futebol(
 # Toda tela guarda os dados: o carrossel e o gerenciamento podem mostrá-la depois.
 
 TELAS_WEB = ("hermes", "llm", "avatar", "ambiente", "agenda", "diakonia", "diakopad", "rede",
-             "nfl", "mural", "previsao_tempo", "noticias", "tarefas", "metricas", "alerta",
+             "kronos", "meshtastic", "nfl", "mural", "previsao_tempo", "noticias", "tarefas", "metricas", "alerta",
              "qrcode", "tabela", "grafico", "jogos_futebol", "boas_vindas")
 
 
@@ -458,7 +458,7 @@ async def mostrar_tela(tela: str, mensagem_log: str | None = None) -> str:
 
     Args:
         tela: Um de: hermes, llm, avatar, ambiente, agenda, diakonia, diakopad, rede,
-              nfl, mural, previsao_tempo, noticias, tarefas, metricas, alerta, qrcode,
+              kronos (hora GPS/NTP), meshtastic (malha LoRa), nfl, mural, previsao_tempo, noticias, tarefas, metricas, alerta, qrcode,
               tabela, grafico, jogos_futebol, boas_vindas.
         mensagem_log: (Opcional) Nota curta para o log lateral.
     """

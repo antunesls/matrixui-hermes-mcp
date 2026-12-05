@@ -306,6 +306,22 @@ def n_rede(d: dict[str, Any]) -> dict[str, Any]:
     return {"dispositivos": disp[:16]}
 
 
+def _host(d: dict[str, Any], tela: str) -> str:
+    """Endereço opcional; vazio = usar a variável de ambiente."""
+    host = _s(d.get("host")).strip()
+    if host and not _HOST_RE.fullmatch(host):
+        raise ValueError(f"{tela}: host inválido: {host!r} (use IP ou nome)")
+    return host
+
+
+def n_kronos(d: dict[str, Any]) -> dict[str, Any]:
+    return {"host": _host(d, "kronos")}
+
+
+def n_meshtastic(d: dict[str, Any]) -> dict[str, Any]:
+    return {"host": _host(d, "meshtastic"), "mostrar_mensagens": bool(d.get("mostrar_mensagens", True))}
+
+
 def n_vazio(d: dict[str, Any]) -> dict[str, Any]:
     return {}
 
@@ -346,6 +362,10 @@ SCREENS: dict[str, dict[str, Any]] = {
     "rede": {"label": "Rede e casa", "fonte": "local", "norm": n_rede, "exemplo": {
         "dispositivos": [{"nome": "roteador", "host": "192.168.0.1"},
                          {"nome": "diakopad-pi", "host": "diakopad-pi.local", "descricao": "DiakoPad"}]}},
+    "kronos": {"label": "Kronos (hora GPS/NTP)", "fonte": "local", "norm": n_kronos,
+               "exemplo": {"host": "kronos.local"}},
+    "meshtastic": {"label": "Meshtastic", "fonte": "local", "norm": n_meshtastic,
+                   "exemplo": {"host": "meshtastic.local", "mostrar_mensagens": True}},
     "nfl": {"label": "NFL ao vivo", "fonte": "hermes", "norm": n_nfl, "exemplo": {
         "titulo": "NFL · Semana 14",
         "jogo": {"casa": {"sigla": "KC", "nome": "Chiefs", "placar": 24, "recorde": "10-2", "timeouts": 2},
@@ -391,7 +411,7 @@ SCREENS: dict[str, dict[str, Any]] = {
 TITULOS: dict[str, str] = {
     "boas_vindas": "⌂  BOAS-VINDAS", "hermes": "AGENTE", "llm": "LLM LOCAL", "avatar": "JARVIS",
     "ambiente": "AMBIENTE", "agenda": "AGENDA", "diakonia": "DIAKONIA", "diakopad": "DIAKOPAD",
-    "rede": "REDE DA CASA", "nfl": "NFL AO VIVO", "mural": "MURAL", "previsao_tempo": "PREVISÃO DO TEMPO",
+    "rede": "REDE DA CASA", "kronos": "KRONOS", "meshtastic": "MESHTASTIC", "nfl": "NFL AO VIVO", "mural": "MURAL", "previsao_tempo": "PREVISÃO DO TEMPO",
     "noticias": "NOTÍCIAS", "tarefas": "TAREFAS", "metricas": "MÉTRICAS", "alerta": "ALERTA",
     "qrcode": "QR CODE", "tabela": "TABELA", "grafico": "GRÁFICO", "jogos_futebol": "JOGOS DE FUTEBOL",
     "markdown": "PAINEL PRINCIPAL",
