@@ -9,6 +9,11 @@ adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ### Added
 
+- **Telas do firewall OPNsense (modo web):** `firewall` (visão geral), `fw_seguranca`,
+  `fw_trafego` e `fw_parede`, lidas pela API REST com um usuário só-leitura
+  (`web_firewall.py`). A chave fica em `~/.config/hermes/opnsense.json` (0600), nunca no
+  estado; certificado autoassinado é fixado na primeira conexão. Configuração em
+  /admin → Firewall · visão geral.
 - **Telas `kronos` e `meshtastic` (modo web):** servidor de tempo GPS/NTP, lido do
   `status.json` publicado por `kronos/` (timer do systemd), e nó Meshtastic pela API
   TCP, somente leitura, com opção de ocultar as mensagens do canal.

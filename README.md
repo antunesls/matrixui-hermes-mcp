@@ -458,6 +458,7 @@ sudo systemctl daemon-reload && sudo systemctl restart hermes-tui.service
 | `HERMES_LLM_URL`   | `http://127.0.0.1:8080` | `llama-server` lido pelo monitor do LLM. |
 | `HERMES_KRONOS_HOST` | —           | Servidor de tempo da tela `kronos` (instale `kronos/` nele). Também em `/admin`. |
 | `HERMES_MESH_HOST` | —             | Nó Meshtastic (API TCP 4403) da tela `meshtastic`. Também em `/admin`. |
+| `HERMES_OPNSENSE_CONF` | `~/.config/hermes/opnsense.json` | Credenciais da API do OPNsense (telas `firewall`, `fw_seguranca`, `fw_trafego`, `fw_parede`), modo 0600. Use um usuário só-leitura; editável em `/admin` → Firewall · visão geral. |
 | `HERMES_ADMIN_PASSWORD` | —        | Senha fixa do `/admin` (senão, gerada no 1º uso). |
 
 ### Atalhos da TUI
