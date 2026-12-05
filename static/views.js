@@ -436,7 +436,8 @@ Object.assign(VIEWS, {
     }
     if (!d.dispositivos.length) lista.append(semDados("Cadastre os dispositivos no gerenciamento (/admin → Rede e casa)."));
     const on = d.dispositivos.filter((x) => x.online).length;
-    const up = S.uptime_s ? (S.uptime_s >= 86400 ? Math.floor(S.uptime_s / 86400) + "d " : "") + Math.floor((S.uptime_s % 86400) / 3600) + "h" : "—";
+    const up = !S.uptime_s ? "—" : S.uptime_s < 3600 ? Math.floor(S.uptime_s / 60) + " min"
+      : (S.uptime_s >= 86400 ? Math.floor(S.uptime_s / 86400) + "d " : "") + Math.floor((S.uptime_s % 86400) / 3600) + "h";
     const resumo = h("div.stat-row",
       h("div.stat", h("div.k", "ONLINE"), h("div.stat-v" + (on < d.dispositivos.length ? ".yellow" : ".green"), `${on} / ${d.dispositivos.length}`)),
       h("div.stat", h("div.k", "DISCO"), h("div.stat-v", S.disco ? Math.round(S.disco.pct) + "%" : "—")),
