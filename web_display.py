@@ -37,6 +37,7 @@ Variáveis de ambiente:
     HERMES_KRONOS_HOST                  servidor de tempo       (vazio = tela sem configuração)
     HERMES_MESH_HOST                    nó Meshtastic (TCP)     (vazio = tela sem configuração)
     HERMES_OPNSENSE_CONF                credenciais do firewall (~/.config/hermes/opnsense.json)
+    HERMES_UPTIMEKUMA_CONF              credenciais do Uptime Kuma (~/.config/hermes/uptimekuma.json)
     HERMES_ADMIN_PASSWORD               senha fixa do gerenciamento (senão, gerada no 1º uso)
 """
 
@@ -63,6 +64,7 @@ from logo import MATRIXUI_LOGO_ASCII, VERSION
 from web_collectors import LLM, Kronos, Mesh, Rede, Sistema
 from web_screens import SCREENS, TITULOS
 from web_firewall import TELAS_FW, Firewall, configurado as firewall_configurado  # registra as telas fw
+from web_uptimekuma import UptimeKuma, configurado as kuma_configurado  # registra a tela uptimekuma
 
 # --------------------------------------------------------------------------- #
 # Configuração
@@ -98,7 +100,7 @@ LIVE = {"llm", "rede", "hermes", "kronos", "meshtastic"}
 # Telas montadas a partir dos dados de outras.
 COMPOSTAS = {"ambiente", "mural", "hermes"}
 # Firewall: tela cheia; redesenhadas pelo próprio loop de coleta (web_firewall.py).
-FULL |= set(TELAS_FW)
+FULL |= set(TELAS_FW) | {"uptimekuma"}
 # Dados do agente que não fazem sentido depois de reiniciar.
 TRANSITORIAS = {"hermes", "avatar"}
 
@@ -241,6 +243,7 @@ class Display:
         self.kronos = Kronos()
         self.mesh = Mesh()
         self.firewall = Firewall()
+        self.kuma = UptimeKuma()
         self._salvar_task: asyncio.Task | None = None
 
     # -------------------------- persistência ------------------------ #
@@ -317,6 +320,8 @@ class Display:
             return False
         if tipo in TELAS_FW:
             return firewall_configurado()  # sem chave da API, fica fora do carrossel
+        if tipo == "uptimekuma":
+            return kuma_configurado()
         if tipo in HOSTS_ENV:
             return bool(self.host_de(tipo))  # sem endereço, fica fora do carrossel
         if SCREENS[tipo]["fonte"] in {"local", "composta"} or tipo in {"hermes", "avatar"}:
@@ -348,6 +353,8 @@ class Display:
             return {"dispositivos": self.rede.montar(disp), "sistema": self.sistema.data}
         if tipo in TELAS_FW:
             return self.firewall.montar(d.get("firewall") or {})
+        if tipo == "uptimekuma":
+            return self.kuma.montar(d.get("uptimekuma") or {})
         if tipo == "kronos":
             return self.kronos.montar()
         if tipo == "meshtastic":
@@ -936,7 +943,8 @@ async def run() -> None:
                (display.loop_coleta(), display.loop_rede(), display.loop_rotacao(),
                 display.loop_kronos(), display.loop_mesh(),
                 display.firewall.rodar(lambda: display.data.get("firewall") or {},
-                                       lambda tipos: display.atualizar_telas(tipos, live=True)))]
+                                       lambda tipos: display.atualizar_telas(tipos, live=True)),
+                display.kuma.rodar(lambda tipos: display.atualizar_telas(tipos, live=True)))]
 
     try:
         server = await asyncio.start_server(make_tcp_handler(display), HOST, PORT)

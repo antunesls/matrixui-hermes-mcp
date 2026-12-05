@@ -9,6 +9,9 @@ adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ### Added
 
+- **Tela `uptimekuma` (modo web):** status de todos os monitores do Uptime Kuma pelo
+  `/metrics` (API key em `~/.config/hermes/uptimekuma.json`, 0600): problemas em destaque,
+  tempo de resposta, uptime de 24 h e aviso de certificado vencendo.
 - **Telas do firewall OPNsense (modo web):** `firewall` (visão geral), `fw_seguranca`,
   `fw_trafego` e `fw_parede`, lidas pela API REST com um usuário só-leitura
   (`web_firewall.py`). A chave fica em `~/.config/hermes/opnsense.json` (0600), nunca no
