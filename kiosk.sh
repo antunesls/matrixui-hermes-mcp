@@ -4,22 +4,26 @@
 #
 # Chamado pelo ~/.bash_profile (via install.sh com HERMES_DISPLAY=web) quando o
 # autologin do getty@tty1 abre a sessão. Rodar dentro dessa sessão é o que dá ao
-# cage acesso ao DRM/seat via logind, sem configurar permissões à parte.
+# compositor (cage ou Xorg) acesso ao DRM/seat via logind, sem root.
 #
 # O que faz:
 #   1. Sobe web_display.py em segundo plano (reinicia se cair).
 #   2. Espera a página responder.
-#   3. Abre o browser em tela cheia dentro do cage (reinicia se cair).
-#   4. Se o cage/browser falhar 5 vezes seguidas rapidamente, cai para a TUI —
+#   3. Abre o browser em tela cheia e o reinicia se cair, usando:
+#        - cage  (Wayland, compositor kiosk mínimo) — Debian 12+, Ubuntu 23.04+;
+#        - x11   (xinit + Xorg sem window manager)  — ex.: Ubuntu 22.04, onde
+#          não há cage no apt.
+#   4. Se o browser falhar 5 vezes seguidas rapidamente, cai para a TUI —
 #      o monitor nunca fica preto.
 #
 # Variáveis (todas opcionais):
-#   HERMES_DIR         diretório do projeto       (default: pasta deste script)
-#   PYTHON_BIN         python do venv              (default: $HERMES_DIR/.venv/bin/python)
-#   HERMES_WEB_PORT    porta HTTP                  (default: 8080)
-#   HERMES_BROWSER     chromium | cog | auto       (default: auto — chromium se houver)
-#   HERMES_KIOSK_GPU   0 = passa --disable-gpu ao Chromium (default: 1)
-#   HERMES_KIOSK_LOG   diretório de logs           (default: ~/.cache/hermes)
+#   HERMES_DIR           diretório do projeto       (default: pasta deste script)
+#   PYTHON_BIN           python do venv              (default: $HERMES_DIR/.venv/bin/python)
+#   HERMES_WEB_PORT      porta HTTP                  (default: 8080)
+#   HERMES_KIOSK_BACKEND cage | x11 | auto           (default: auto — cage se houver, senão x11)
+#   HERMES_BROWSER       chromium | cog | auto       (default: auto — chromium se houver)
+#   HERMES_KIOSK_GPU     0 = passa --disable-gpu ao Chromium (default: 1)
+#   HERMES_KIOSK_LOG     diretório de logs           (default: ~/.cache/hermes)
 
 set -u
 
@@ -27,6 +31,7 @@ HERMES_DIR="${HERMES_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 PYTHON_BIN="${PYTHON_BIN:-$HERMES_DIR/.venv/bin/python}"
 WEB_PORT="${HERMES_WEB_PORT:-8080}"
 URL="http://127.0.0.1:${WEB_PORT}/"
+BACKEND_CHOICE="${HERMES_KIOSK_BACKEND:-auto}"
 BROWSER_CHOICE="${HERMES_BROWSER:-auto}"
 LOG_DIR="${HERMES_KIOSK_LOG:-$HOME/.cache/hermes}"
 mkdir -p "$LOG_DIR"
@@ -34,12 +39,6 @@ mkdir -p "$LOG_DIR"
 [ -x "$PYTHON_BIN" ] || PYTHON_BIN="$(command -v python3)"
 
 log() { echo "$(date '+%F %T') [kiosk] $*" | tee -a "$LOG_DIR/kiosk.log" >&2; }
-
-fallback_tui() {
-    log "Caindo para a TUI: $*"
-    stop_web
-    exec "$PYTHON_BIN" "$HERMES_DIR/tui_display.py"
-}
 
 # --------------------------------------------------------------- browser
 find_browser() {
@@ -58,16 +57,28 @@ find_browser() {
     return 1
 }
 
+# Chromium empacotado como snap não pode escrever em pastas ocultas do $HOME
+# (~/.cache etc.); o perfil precisa ficar em ~/snap/chromium/common.
+is_snap() {
+    case "$(readlink -f "$1")" in /snap/*|*/snap) return 0 ;; esac
+    grep -qs "/snap/bin/chromium" "$1"   # wrapper /usr/bin/chromium-browser do Ubuntu
+}
+
+# Monta BROWSER_ARGS para o backend ($2: cage | x11).
 browser_cmd() {
-    local kind="${1%%:*}" bin="${1#*:}"
+    local kind="${1%%:*}" bin="${1#*:}" backend="$2" profile
     if [ "$kind" = cog ]; then
         BROWSER_ARGS=("$bin" -P wl "$URL")
         return
     fi
+    if is_snap "$bin"; then
+        profile="$HOME/snap/chromium/common/hermes-kiosk"
+    else
+        profile="$HOME/.cache/hermes/chromium"
+    fi
     BROWSER_ARGS=(
         "$bin"
         --kiosk "$URL"
-        --ozone-platform=wayland
         --incognito                       # sem "restaurar sessão" após queda
         --no-first-run
         --noerrdialogs
@@ -79,12 +90,27 @@ browser_cmd() {
         --overscroll-history-navigation=0
         --password-store=basic            # sem prompt de keyring
         --check-for-update-interval=31536000
-        --user-data-dir="$HOME/.cache/hermes/chromium"
+        --user-data-dir="$profile"
     )
+    if [ "$backend" = cage ]; then
+        BROWSER_ARGS+=(--ozone-platform=wayland)
+    else
+        BROWSER_ARGS+=(--ozone-platform=x11 --window-position=0,0 --start-fullscreen)
+    fi
     if [ "${HERMES_KIOSK_GPU:-1}" = 0 ]; then
         BROWSER_ARGS+=(--disable-gpu)
     fi
 }
+
+# ---------------------------------------------------- sessão X (xinit)
+# `xinit kiosk.sh --x11-session` reentra aqui já dentro do X: desliga o
+# protetor de tela/DPMS e troca o processo pelo browser.
+if [ "${1:-}" = "--x11-session" ]; then
+    xset s off -dpms s noblank 2>/dev/null
+    BROWSER="$(find_browser)" || exit 1
+    browser_cmd "$BROWSER" x11
+    exec "${BROWSER_ARGS[@]}"
+fi
 
 # ------------------------------------------------------------ web display
 WEB_LOOP_PID=""
@@ -115,6 +141,12 @@ stop_web() {
 trap 'stop_web' EXIT
 trap 'stop_web; exit 0' INT TERM HUP
 
+fallback_tui() {
+    log "Caindo para a TUI: $*"
+    stop_web
+    exec "$PYTHON_BIN" "$HERMES_DIR/tui_display.py"
+}
+
 wait_web() {
     local i
     for i in $(seq 1 60); do
@@ -124,26 +156,50 @@ wait_web() {
     return 1
 }
 
-# ------------------------------------------------------------------ main
-command -v cage >/dev/null || fallback_tui "cage não instalado (sudo apt install cage)"
-BROWSER="$(find_browser)" || fallback_tui "nenhum browser encontrado (chromium ou cog)"
-browser_cmd "$BROWSER"
+pick_backend() {
+    case "$BACKEND_CHOICE" in
+        cage) command -v cage >/dev/null && { echo cage; return; } ;;
+        x11)  command -v xinit >/dev/null && command -v Xorg >/dev/null && { echo x11; return; } ;;
+        auto)
+            command -v cage >/dev/null && { echo cage; return; }
+            command -v xinit >/dev/null && command -v Xorg >/dev/null && { echo x11; return; }
+            ;;
+    esac
+    return 1
+}
 
-# Sem blanking/powerdown do console enquanto o cage não sobe.
+run_browser() {
+    if [ "$BACKEND" = cage ]; then
+        # -d: sem decorações; -s: permite Ctrl+Alt+F2.. para trocar de TTY (debug).
+        cage -d -s -- "${BROWSER_ARGS[@]}"
+    else
+        # Xorg sem root (logind) no VT atual; -nocursor esconde o ponteiro.
+        local vt
+        vt="vt$(fgconsole 2>/dev/null || tty | grep -o '[0-9]*$')"
+        xinit "$HERMES_DIR/kiosk.sh" --x11-session -- :0 "$vt" -keeptty -nolisten tcp -nocursor
+    fi
+}
+
+# ------------------------------------------------------------------ main
+BACKEND="$(pick_backend)" || fallback_tui "nenhum backend gráfico (instale cage, ou xinit + Xorg)"
+BROWSER="$(find_browser)" || fallback_tui "nenhum browser encontrado (chromium ou cog)"
+[ "$BACKEND" = x11 ] && [ "${BROWSER%%:*}" = cog ] && fallback_tui "cog requer Wayland (cage)"
+browser_cmd "$BROWSER" "$BACKEND"
+
+# Sem blanking/powerdown do console enquanto o compositor não sobe.
 setterm --blank 0 --powerdown 0 2>/dev/null
 
 start_web
 wait_web || fallback_tui "web_display.py não respondeu em $URL (veja $LOG_DIR/web_display.log)"
-log "Web display em $URL; browser: ${BROWSER#*:}"
+log "Web display em $URL; backend: $BACKEND; browser: ${BROWSER#*:}"
 
 falhas=0
 while true; do
     inicio=$(date +%s)
-    # -d: sem decorações; -s: permite Ctrl+Alt+F2.. para trocar de TTY (debug).
-    cage -d -s -- "${BROWSER_ARGS[@]}" >>"$LOG_DIR/browser.log" 2>&1
+    run_browser >>"$LOG_DIR/browser.log" 2>&1
     rc=$?
     duracao=$(( $(date +%s) - inicio ))
-    log "cage/browser saiu (código $rc após ${duracao}s)"
+    log "browser saiu (código $rc após ${duracao}s)"
     if [ "$duracao" -lt 30 ]; then
         falhas=$((falhas + 1))
     else

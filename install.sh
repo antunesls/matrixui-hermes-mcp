@@ -107,20 +107,28 @@ if [[ "$HERMES_DISPLAY" == "web" ]]; then
     log_info "Instalando dependências do modo web (cage + browser)..."
     apt-get update -qq || log_warn "apt-get update falhou; tentando instalar mesmo assim"
 
-    if ! command -v cage &>/dev/null; then
-        apt-get install -y cage || log_error "Não foi possível instalar o cage"
+    # Backend gráfico: cage (Wayland) quando o apt tem; senão X11 (xinit + Xorg
+    # sem window manager) — caso do Ubuntu 22.04, que não empacota o cage.
+    if command -v cage &>/dev/null || apt-get install -y cage; then
+        KIOSK_BACKEND=cage
+    elif apt-get install -y xinit xserver-xorg-core xserver-xorg-video-fbdev x11-xserver-utils; then
+        KIOSK_BACKEND=x11
+    else
+        log_error "Não foi possível instalar cage nem xinit/Xorg"
     fi
-    log_success "cage: $(command -v cage)"
+    log_success "Backend do kiosk: $KIOSK_BACKEND"
 
     if command -v chromium &>/dev/null || command -v chromium-browser &>/dev/null || command -v cog &>/dev/null; then
         log_success "Browser já instalado"
     elif apt-get install -y chromium; then
         # Debian/Armbian: pacote .deb nativo.
         log_success "Chromium instalado"
-    elif apt-get install -y cog; then
-        # Ubuntu: o 'chromium-browser' do apt é só um wrapper para snap, que
-        # costuma dar problema em kiosk. O cog (WPE WebKit) é a alternativa leve.
-        log_success "cog (WPE WebKit) instalado — Chromium .deb indisponível nesta distro"
+    elif [[ "$KIOSK_BACKEND" == "x11" ]] && apt-get install -y chromium-browser; then
+        # Ubuntu: o pacote do apt instala o Chromium snap (o kiosk.sh já ajusta
+        # o perfil para a pasta permitida pelo snap).
+        log_success "Chromium (snap) instalado"
+    elif [[ "$KIOSK_BACKEND" == "cage" ]] && apt-get install -y cog; then
+        log_success "cog (WPE WebKit) instalado"
     else
         log_error "Não foi possível instalar um browser (chromium ou cog)"
     fi
@@ -220,7 +228,7 @@ echo "  ✓ getty@tty1 com Restart=always e RestartSec=3"
 echo "  ✓ getty@tty1 habilitado e iniciado"
 echo "  ✓ ~/.bash_profile configurado para iniciar no TTY1: $HERMES_DISPLAY"
 if [[ "$HERMES_DISPLAY" == "web" ]]; then
-    echo "  ✓ cage + browser instalados; kiosk.sh volta para a TUI se o browser falhar"
+    echo "  ✓ kiosk ($KIOSK_BACKEND) + browser instalados; kiosk.sh volta para a TUI se o browser falhar"
 fi
 echo
 
